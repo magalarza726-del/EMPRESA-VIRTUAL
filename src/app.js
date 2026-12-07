@@ -28,6 +28,40 @@ const state={
  view:"dashboard"};
 state.companies.push(...state.imported);
 let toastTimer;
+let startupTimer=null,heartbeatTimer=null,workerReady=false,workerAcknowledged=false,workerLastMessage=0;
+const WORKER_VERSION="1.2.1";
+function clearWorkerMonitors(){
+ if(startupTimer!==null){clearTimeout(startupTimer);startupTimer=null;}
+ if(heartbeatTimer!==null){clearInterval(heartbeatTimer);heartbeatTimer=null;}
+}
+function workerFailure(message){
+ const current=state.workerJob;
+ clearWorkerMonitors();
+ if(state.worker){state.worker.terminate();state.worker=null;}
+ setBusy(false);
+ if(current==="auto"){
+  state.autoProgress={stage:"failed",method:"error",step:0,total:1000,error:message};
+  renderAutoBatch();
+ }
+ notify(message);
+ console.error("Inventory Research Lab Worker:",message);
+}
+function watchWorkerStartup(){
+ startupTimer=setTimeout(()=>{
+  if(state.workerJob&&!workerReady)workerFailure("El motor no cargó (posible caché antigua o bloqueo del navegador). Actualiza con Ctrl+F5 e inténtalo de nuevo.");
+  else if(state.workerJob&&!workerAcknowledged)workerFailure("El motor cargó, pero no aceptó el experimento. Actualiza con Ctrl+F5 e inténtalo de nuevo.");
+ },12000);
+ heartbeatTimer=setInterval(()=>{
+  if(state.workerJob!=="auto"||!workerAcknowledged)return;
+  const seconds=Math.floor((Date.now()-workerLastMessage)/1000);
+  if(seconds>=25){
+   $("auto-phase").textContent="Cálculo prolongado · sin progreso reciente";
+   $("auto-detail").textContent="El motor confirmó el experimento, pero lleva "+seconds+" s sin informar avances. Puedes detenerlo; prueba con menos SKU o días si continúa.";
+   $("auto-badge").textContent="SIN AVANCES";
+  }
+ },5000);
+}
+
 function notify(s){$("toast").textContent=s;$("toast").classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("visible"),4200);}
 function persist(){
  const {companies,worker,workerJob,view,editorId,comparisons,autoProgress,...data}=state;
@@ -188,10 +222,18 @@ function readTrainOptions(){
  catalogue:state.catalogue};
 }
 function newWorker(){
- if(state.worker){state.worker.terminate();}
- state.worker=new Worker(new URL("./worker.js",import.meta.url),{type:"module"});
- state.worker.onmessage=handleWorkerMessage;
- state.worker.onerror=err=>{notify("Error del motor de entrenamiento: "+err.message);setBusy(false);};
+ clearWorkerMonitors();
+ if(state.worker)state.worker.terminate();
+ workerReady=false;workerAcknowledged=false;workerLastMessage=Date.now();
+ // Unique module URL bypasses GitHub Pages/CDN and browser cached worker versions.
+ state.worker=new Worker(new URL("./worker.js?irl=1.2.1",import.meta.url),{type:"module",name:"IRL-v1.2.1"});
+ state.worker.onmessage=event=>{
+   workerLastMessage=Date.now();
+   handleWorkerMessage(event);
+ };
+ state.worker.onerror=err=>workerFailure("No se pudo cargar el motor de simulación: "+(err.message||"Error de módulo"));
+ state.worker.onmessageerror=()=>workerFailure("El navegador no pudo interpretar un mensaje del motor.");
+ watchWorkerStartup();
 }
 function setBusy(busy,job=null){
  const training=busy&&job==="train",validating=busy&&job==="validate",auto=busy&&job==="auto";
@@ -228,9 +270,9 @@ function startAutoBatch(){
 }
 function renderAutoBatch(){
  const p=state.autoProgress,d=state.autoBatch;
- $("auto-badge").textContent=state.workerJob==="auto"?"PROCESANDO":d?"COMPLETADO":"LISTO";
+ $("auto-badge").textContent=state.workerJob==="auto"?"PROCESANDO":p?.stage==="failed"?"ERROR":d?"COMPLETADO":"LISTO";
  $("auto-export").disabled=!d;
- const labels={start:"Preparando lotes",search:"Búsqueda autónoma de estrategias",
+ const labels={start:"Conectando con el motor",loading:"Motor conectado · preparando búsqueda",accepted:"Motor activado · iniciando búsqueda",failed:"Error del motor · reinicia la simulación",interrupted:"Simulación detenida",search:"Búsqueda autónoma de estrategias",
    validating:"Torneo con 200 empresas de validación",selected:"Modelo ganador congelado",
    train:"Barrido de las 600 empresas de entrenamiento",validation:"Barrido de las 200 empresas de validación",
    test:"Prueba final en 200 empresas inéditas",done:"Evaluación de 1.000 empresas completada"};
@@ -250,6 +292,7 @@ function renderAutoBatch(){
  $("auto-progress").style.width=Math.max(0,Math.min(100,percent))+"%";
  $("auto-detail").textContent=d?
    "Ganador: "+(d.selected||"none")+" · "+d.days+" días, máximo "+d.skuLimit+" SKU por empresa · 600 + 200 + 200 perfiles sintéticos.":
+   p?.error?p.error:
    p?"IA: "+(p.method||"preparando")+" · "+(p.step||0)+" / "+(p.total||1000)+
      ". La búsqueda usa entrenamiento; la prueba no decide el ganador.":
    "La búsqueda se inicia en 600 empresas; el campeón se evalúa sobre las 1.000, con 200 de prueba reservadas.";
@@ -272,9 +315,29 @@ function exportAutoBatch(){
 }
 function handleWorkerMessage(ev){
  const m=ev.data||{};
+ if(m.type==="ready"){
+   workerReady=true;
+   if(m.version!==WORKER_VERSION||!m.capabilities?.includes("auto"))
+     return workerFailure("Se ha cargado un motor antiguo sin soporte de lotes. Recarga con Ctrl+F5.");
+   if(state.workerJob==="auto"){
+      state.autoProgress={stage:"loading",method:"motor conectado",step:0,total:1000};
+      renderAutoBatch();
+   }
+   return;
+ }
+ if(m.type==="accepted"){
+   workerAcknowledged=true;
+   if(startupTimer!==null){clearTimeout(startupTimer);startupTimer=null;}
+   if(state.workerJob==="auto"){
+      state.autoProgress={stage:"accepted",method:"motor activo",step:0,total:1000};
+      renderAutoBatch();
+   }
+   return;
+ }
  if(m.type==="auto-progress"){
    state.autoProgress=m;renderAutoBatch();
  }else if(m.type==="auto-complete"){
+   clearWorkerMonitors();
    if(m.result?.aborted){notify("El lote fue interrumpido antes de completar las 1.000 empresas.");}
    else{
      state.autoBatch=m.result;state.model=m.result.champion;state.testRun=true;
@@ -288,16 +351,18 @@ function handleWorkerMessage(ev){
    renderResearch();
    if(state.view==="formula")renderFormula();
  }else if(m.type==="complete"){
+   clearWorkerMonitors();
    state.trainOutput=m.result;state.model=m.result.model;
    setBusy(false);persist();renderResearch();renderDashboard();renderReports();notify("Entrenamiento completado y modelo guardado.");
  }else if(m.type==="validation-progress"){
    $("validation-progress").textContent=m.current+" / "+m.total+" empresas";
  }else if(m.type==="validated"){
+   clearWorkerMonitors();
    state.validation=m.result;if(m.result.split==="test")state.testRun=true;
    setBusy(false);persist();renderValidation();renderReports();
    notify("Evaluación finalizada: "+m.result.sampleSize+" empresas del conjunto "+m.result.split+".");
  }else if(m.type==="error"){
-   setBusy(false);notify("Error: "+m.message);console.error(m.message);
+   workerFailure("Error de ejecución: "+m.message);
  }else if(m.type==="paused"){if(state.workerJob==="auto")$("auto-badge").textContent="PAUSADO";else $("train-badge").textContent="PAUSADO";}
  else if(m.type==="resumed"){if(state.workerJob==="auto")$("auto-badge").textContent="PROCESANDO";else $("train-badge").textContent="EJECUTANDO";}
  else if(m.type==="stopped"){setBusy(false);$("train-badge").textContent="DETENIDO";}
@@ -467,12 +532,12 @@ function listen(){
  $("auto-start").onclick=startAutoBatch;
  $("auto-pause").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"pause"});$("auto-pause").disabled=true;$("auto-resume").disabled=false;};
  $("auto-resume").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"resume"});$("auto-pause").disabled=false;$("auto-resume").disabled=true;};
- $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 1.000 empresas.");};
+ $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;clearWorkerMonitors();state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 1.000 empresas.");};
  $("auto-export").onclick=exportAutoBatch;
  $("train-start").onclick=trainStart;
  $("train-pause").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"pause"});$("train-pause").disabled=true;$("train-resume").disabled=false;};
  $("train-resume").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"resume"});$("train-pause").disabled=false;$("train-resume").disabled=true;};
- $("train-stop").onclick=()=>{if(state.worker)state.worker.terminate();setBusy(false);$("train-badge").textContent="DETENIDO";persist();notify("Entrenamiento detenido. Se conserva el último modelo recibido.");};
+ $("train-stop").onclick=()=>{clearWorkerMonitors();if(state.worker)state.worker.terminate();setBusy(false);$("train-badge").textContent="DETENIDO";persist();notify("Entrenamiento detenido. Se conserva el último modelo recibido.");};
  $("formula-company").onchange=()=>{state.selectedCompany=$("formula-company").value;persist();renderRanking();};
  $("formula-weights").oninput=e=>{
   const input=e.target.closest("[data-weight]");if(!input)return;

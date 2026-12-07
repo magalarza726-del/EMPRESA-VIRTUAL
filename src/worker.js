@@ -2,6 +2,7 @@ import {generateCompanies} from "./engine.js";
 import {makeCatalogue} from "./catalog.js";
 import {trainEvolution,trainBayes,trainBandit,validateModel} from "./trainer.js";
 import {runAutoBatch} from "./batch.js";
+const WORKER_VERSION="1.2.1";
 let runId=0,active=true,paused=false;
 const wait=()=>new Promise(r=>setTimeout(r,40));
 self.onmessage=async function(event){
@@ -11,6 +12,7 @@ self.onmessage=async function(event){
  if(msg.type==="resume"){paused=false;self.postMessage({type:"resumed"});return;}
  if(msg.type!=="start"&&msg.type!=="validate"&&msg.type!=="auto")return;
  const thisRun=++runId;active=true;paused=false;
+ self.postMessage({type:"accepted",job:msg.type,version:WORKER_VERSION});
  const allowed=()=>active&&thisRun===runId;
  const gate=async()=>{while(paused&&allowed())await wait();return allowed();};
  const progress=async p=>{
@@ -35,3 +37,6 @@ self.onmessage=async function(event){
   if(allowed())self.postMessage({type:msg.type==="validate"?"validated":msg.type==="auto"?"auto-complete":"complete",result});
  }catch(error){self.postMessage({type:"error",message:String(error?.stack||error)});}
 };
+
+// Startup handshake makes legacy cached workers detectable.
+self.postMessage({type:"ready",version:WORKER_VERSION,capabilities:["start","validate","auto"]});
