@@ -137,6 +137,44 @@ function renderTechnologies(){
  '<div class="actions"><button data-tech-edit="'+safe(t.id)+'">Editar parámetros</button>'+(isNone?"":'<button class="'+(selected?"is-selected":"")+'" data-tech-toggle="'+safe(t.id)+'">'+(selected?"✓ Seleccionada":"+ Seleccionar")+'</button>')+'</div></article>';
  }).join("");
  $("selected-tech-label").textContent=state.selectedTech.length?state.selectedTech.map(id=>state.catalogue.find(t=>t.id===id)?.name||id).join(" + "):"Ninguna tecnología seleccionada para el escenario personalizado.";
+ renderTechnologyEvidence();
+}
+function renderTechnologyEvidence(){
+ const audit=technologyEvidenceAudit(state.catalogue);
+ const sample=state.catalogue.filter(t=>t.id!=="none").slice(0,12);
+ $("tech-evidence-panel").innerHTML='<strong>'+audit.catalogueCount+' tecnologías, '+audit.totalAuditedFields+
+ ' campos de evaluación.</strong> Mediciones numéricas comparables verificadas externamente: '+
+ audit.numericalValuesEmpiricallyVerified+'. <br>Las tasas de exactitud, cobertura, frecuencia, latencia y costos del catálogo aún son hipótesis.'+
+ '<div class="tech-source-links">'+EVIDENCE_SOURCES.map(src=>
+ '<a href="'+safe(src.url)+'" target="_blank" rel="noopener noreferrer">'+safe(src.name)+' ↗</a>').join(" · ")+"</div>";
+ if(state.technologyTrials?.technologies?.length){
+   $("tech-trials-result").innerHTML=state.technologyTrials.technologies.map(t=>
+     '<div><strong>'+safe(t.id)+'</strong>: '+t.validRead+' lecturas comparables, exactitud '+
+     (t.accuracy==null?"No medida":pct(t.accuracy))+', cobertura '+(t.coverage==null?"No medida":pct(t.coverage))+
+     ', latencia '+(t.latencyDays==null?"No medida":num(t.latencyDays,3)+" días")+
+     ' · '+safe(t.validationStatus)+'</div>').join("");
+ }
+}
+async function importTechnologyTrial(file){
+ if(!file)return;
+ try{
+  if(file.size>25*1024*1024)throw Error("Máximo 25 MB por archivo.");
+  const rows=parseCSV(await file.text());
+  state.technologyTrials=analyzeTechnologyTrialCSV(rows);
+  // Audit readings are reported; never silently change the technology catalogue.
+  persist();renderTechnologyEvidence();
+  notify("Ensayos importados. Revisa el tamaño de muestra y su procedencia.");
+ }catch(err){notify("Error importando auditoría: "+err.message);}
+}
+function exportScientificReport(){
+ if(!state.autoBatch?.analysis){notify("Ejecuta o importa primero un lote validado.");return;}
+ try{
+  const bytes=makeScientificPdf(state.autoBatch,{
+    sources:[CENSUS_SUSB_2022,...PUBLIC_DEMAND_SOURCES,...EVIDENCE_SOURCES],
+    evidence:technologyEvidenceAudit(state.catalogue)});
+  downloadFile(pdfFileName(state.autoBatch),bytes,"application/pdf");
+  notify("Reporte PDF generado con validación, fuentes y limitaciones.");
+ }catch(err){notify("No se pudo generar el PDF: "+err.message);console.error(err);}
 }
 function editTechnology(id){
  const t=state.catalogue.find(v=>v.id===id);if(!t)return;
@@ -459,12 +497,12 @@ function renderValidation(){
 function renderReports(){
  $("report-sim").textContent=state.sim?"Semilla "+state.sim.seed:"—";
  $("report-model").textContent=modelName();
- $("report-test").textContent=state.autoBatch?"200 de 200 · lote":state.testRun?"Evaluado":"Pendiente";
+ $("report-test").textContent=state.autoBatch?.counts?num(state.autoBatch.counts.test,0)+" de "+num(state.autoBatch.counts.test,0)+" · lote":state.testRun?"Evaluado":"Pendiente";
 }
-function projectSnapshot(){return {version:"1.0",exported:new Date().toISOString(),companies:state.companies,
+function projectSnapshot(){return {version:"2.0.0",exported:new Date().toISOString(),companies:state.companies,
   catalogue:state.catalogue,selectedCompany:state.selectedCompany,selectedTech:state.selectedTech,
   imported:state.imported,weights:state.weights,model:state.model,trainOutput:state.trainOutput,autoBatch:state.autoBatch,sim:state.sim,
-  comparisons:state.comparisons,validation:state.validation,testRun:state.testRun,importResult:state.importResult,
+  comparisons:state.comparisons,validation:state.validation,technologyTrials:state.technologyTrials,testRun:state.testRun,importResult:state.importResult,
   disclaimer:"Company operations synthetic unless sales-calibrated via local import; technology parameters illustrative."};}
 function exportJSON(){downloadFile("empresa-virtual-experimento-v1.json",JSON.stringify(projectSnapshot(),null,2));notify("Proyecto JSON exportado.");}
 function exportCSV(){
@@ -518,6 +556,10 @@ function listen(){
  $("company-search").oninput=renderCompanies;$("company-scale").onchange=renderCompanies;
  $("company-table").onclick=e=>{const b=e.target.closest("[data-company]");if(!b)return;state.selectedCompany=b.dataset.company;renderCompanies();persist();};
  $("tech-search").oninput=renderTechnologies;$("tech-family").onchange=renderTechnologies;
+ $("tech-trials-import").onchange=e=>importTechnologyTrial(e.target.files?.[0]);
+ $("tech-trials-template").onclick=()=>downloadFile("plantilla_validacion_tecnologias.csv",
+  "technology,sku,physicalQty,observedQty,observed,eligible,observedAt,erpAt,costPerObservation,granularity,correction\nrfid_hand,SKU1,10,10,1,1,2026-11-01T09:00:00Z,2026-11-01T10:00:00Z,0.05,unit,manual\nrfid_hand,SKU2,,,0,1,,,,unit,manual\n","text/csv");
+ $("tech-evidence-export").onclick=()=>downloadFile("IRL_auditoria_tecnologias.json",JSON.stringify(technologyEvidenceAudit(state.catalogue),null,2));
  $("tech-grid").onclick=e=>{
   const edit=e.target.closest("[data-tech-edit]"),toggle=e.target.closest("[data-tech-toggle]");
   if(edit){editTechnology(edit.dataset.techEdit);return;}
@@ -546,6 +588,7 @@ function listen(){
  $("auto-resume").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"resume"});$("auto-pause").disabled=false;$("auto-resume").disabled=true;};
  $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;clearWorkerMonitors();state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 10.000 empresas.");};
  $("auto-export").onclick=exportAutoBatch;
+ $("auto-pdf").onclick=exportScientificReport;
  $("train-start").onclick=trainStart;
  $("train-pause").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"pause"});$("train-pause").disabled=true;$("train-resume").disabled=false;};
  $("train-resume").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"resume"});$("train-pause").disabled=false;$("train-resume").disabled=true;};
@@ -564,7 +607,7 @@ function listen(){
  $("formula-weights").onchange=persist;
  $("formula-reset").onclick=()=>{state.weights=START_WEIGHTS.slice();state.model={mode:"evolution",weights:state.weights.slice(),edited:true};state.validation=null;state.testRun=false;persist();renderFormula();notify("Pesos restablecidos; validación anterior invalidada.");};
  $("validation-run").onclick=validateStart;
- $("export-json").onclick=exportJSON;$("export-csv").onclick=exportCSV;$("export-validation").onclick=exportValidation;$("export-batch").onclick=exportAutoBatch;
+ $("export-json").onclick=exportJSON;$("export-csv").onclick=exportCSV;$("export-validation").onclick=exportValidation;$("export-batch").onclick=exportAutoBatch;$("export-pdf").onclick=exportScientificReport;
  $("export-md").onclick=()=>{downloadFile("irl-reporte-investigacion.md",modelReportMarkdown(projectSnapshot()),"text/markdown");notify("Reporte Markdown exportado.");};
  $("csv-import").onchange=e=>handleCSV(e.target.files?.[0]);
  $("download-example").onclick=()=>downloadFile("plantilla-ventas-irl.csv","Store,Item,Date,Sales\nA,S001,2026-01-01,14\nA,S001,2026-01-02,17\nB,S002,2026-01-01,20\n","text/csv");
@@ -572,3 +615,10 @@ function listen(){
  $("reset-project").onclick=()=>{if(!confirm("¿Borrar esta sesión y restablecer todos los parámetros locales?"))return;localStorage.removeItem("irl-v1.0-project");location.reload();};
 }
 renderCompanyOptions();listen();go(location.hash.replace("#","")||"dashboard");
+loadLargeBatch().then(batch=>{
+ if(batch?.version==="2.0.0"&&batch?.results?.test?.rows?.length){
+   state.autoBatch=batch;state.autoProgress={stage:"done",total:batch.counts.total,step:batch.counts.total};
+   if(state.view==="research")renderAutoBatch();
+   renderReports();
+ }
+}).catch(()=>{});
