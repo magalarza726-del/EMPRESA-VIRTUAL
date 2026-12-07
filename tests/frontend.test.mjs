@@ -19,9 +19,9 @@ test("all eight navigation sections and responsive styles are defined",()=>{
  assert.ok(css.includes("@media(max-width:760px)"));
 });
 test("static deployment points to valid module paths",()=>{
- assert.match(html,/src="\.\/src\/app\.js\?irl=1\.2\.1"/);
+ assert.match(html,/src="\.\/src\/app\.js\?irl=2\.0\.0"/);
  assert.match(html,/href="\.\/assets\/style\.css"/);
- assert.ok(app.includes('new Worker(new URL("./worker.js?irl=1.2.1",import.meta.url)'));
+ assert.ok(app.includes('new Worker(new URL("./worker.js?irl=2.0.0",import.meta.url)'));
  assert.ok(app.includes("watchWorkerStartup()"));
  assert.ok(app.includes("workerAcknowledged"));
  assert.ok(app.includes("Ctrl+F5"));
