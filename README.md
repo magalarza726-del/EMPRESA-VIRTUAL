@@ -1,4 +1,4 @@
-# Inventory Research Lab — EMPRESA-VIRTUAL v1.2.0
+# Inventory Research Lab — EMPRESA-VIRTUAL v2.0.0
 
 Research lab for choosing inventory monitoring technologies under inventory record inaccuracy (IRI).
 
@@ -28,6 +28,19 @@ Or change the horizon/size:
     npm run batch -- --mode auto --generations 5 --scenarios 10 --days 90 --sku 64 --companies 1000 --output auto-1000.json
 
 A batch with fewer than 1000 companies is intentionally rejected in scientific full-cohort mode. The optimization phase can use subsets of training profiles for efficient exploration, but final validation covers all 200 and final champion evaluation covers all 1000. This does NOT mean all products in very large companies are simulated unless the SKU cap is increased accordingly.
+
+## Version 2.0: 10,000 synthetic companies and scientific PDF
+- **10,000 simulated profiles** (6,000 training, 2,000 validation, 2,000 test); do not treat them as 10,000 observed companies.
+- **Empirical calibration limited to enterprise-size distribution** from official U.S. Census SUSB 2022 aggregate firm counts. Medium and large classes are deliberately oversampled for subgroup testing; `populationWeight` adjusts headline means. SKU, demand, IRI, wages, costs, and lead time remain synthetic.
+- **Paired profit and IRI outcomes** compared against no extra monitoring, bootstrap confidence intervals across firm-size strata, win/loss rates, and summaries by company size and sector.
+- **Multi-page PDF report** generated in browser or Node from actual experiment outputs; CSV and JSON remain available.
+- **Technology provenance audit** for all seven factors on 24 configurations. Read-throughput and capability documented by vendors do **not** imply universally valid physical-count accuracy. All numeric costs, latency and coverage values are unvalidated until field measurements are imported.
+- **Audit trial import** estimates site-specific sensor accuracy, coverage, latency and intervals from field observations. Does not silently overwrite simulation parameters.
+- **Large runs use IndexedDB**, not browser localStorage. GitHub Pages remains static and does not run training after the tab closes.
+- **Run independently with Node:** `npm run batch:auto`, or customize with `npm run batch -- --mode auto --generations 5 --days 90 --sku 64 --companies 10000 --output research.json`.
+
+### Evidence and calibration
+The [U.S. Census SUSB 2022](https://www.census.gov/programs-surveys/susb/data/tables.html) publishes employer-firm size statistics. Rossmann, Walmart M5, Corporacion Favorita and UCI Online Retail II publish sales data for a small number of retailers/chains; they are **available for local import, not bundled or fitted** to these 10k company profiles. Site-level technology specs require physical audit data for a numerical validation. See [research methodology](docs/METHODOLOGY.md) and [GS1 guidance](https://support.gs1.org/support/solutions/articles/43000734154-does-rfid-work-around-metal-and-water-) for details.
 
 ## Start locally
 

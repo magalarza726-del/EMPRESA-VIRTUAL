@@ -60,9 +60,22 @@ jobs:
             auto-lote-10000.pdf
           retention-days: 14
 
+  pages-package:
+    name: Package GitHub Pages artifact
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+
   deploy:
     name: Deploy GitHub Pages
-    needs: tests
+    needs: pages-package
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,11 +85,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: .
       - name: Deploy static research lab
         id: deployment
         uses: actions/deploy-pages@v4
