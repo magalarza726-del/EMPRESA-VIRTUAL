@@ -59,3 +59,7 @@ These academic sources motivate research questions. They are NOT the source of o
 - Zero-day latency applies at the end of the same simulated day. Later observations supersede older pending corrections, with stale corrections discarded.
 - Case and pallet observations preserve unknown partial-pack quantities from the record rather than converting all quantities to a multiple of pack size. This remains a simplification and can preserve residual IRI.
 - Specified technologies can reduce transaction errors through an illustrative preventive efficiency (currently pick-to-light, equipped forklift, and barcode gate). These assumptions are editable in code and are **not empirically calibrated**. Location-only systems without prevention or reconciliation are still a tracking reference, not equivalent to a physical count.
+
+- Stationary sensors retain structural blind spots; rotating cycle-count audits move their observed cohort each session. As configured, repeated auditing can cover the entire catalogue over time without implying full coverage at each visit.
+- Two different accuracy indicators are reported: `detectionAccuracy` (nominal classification/read success) and `countAccuracy` (fraction of observations exactly equal to physical quantity after granularity). They are not interchangeable.
+- Non-corrective technologies with explicit prevention of transaction errors are now eligible for technology selection; they are not credited with correcting previously accumulated IRI.

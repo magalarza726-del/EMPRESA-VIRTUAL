@@ -31,7 +31,7 @@ export function utility(tech,company,weights=START_WEIGHTS,days=120){
 }
 export function selectByWeights(company,catalogue,weights=START_WEIGHTS,opts={}){
  const days=opts.days||120,budget=opts.budget??company.budget,limit=Math.max(0,Math.min(3,opts.maxTechnologies??2));
- const filtered=catalogue.filter(t=>t.id!=="none"&&t.correction!=="none"&&technologyBudgetCost(t,company,days)<=budget);
+ const filtered=catalogue.filter(t=>t.id!=="none"&&(t.correction!=="none"||(t.prevention||0)>0)&&technologyBudgetCost(t,company,days)<=budget);
  const ranked=filtered.map(t=>({t,score:utility(t,company,weights,days)})).sort((a,b)=>b.score-a.score);
  const chosen=[];let spent=0;
  for(const v of ranked){
@@ -45,12 +45,15 @@ export function selectByWeights(company,catalogue,weights=START_WEIGHTS,opts={})
 }
 export function bayesianSelect(company,catalogue,posteriors={},opts={}){
  const days=opts.days||120,budget=opts.budget??company.budget;
- const ranked=catalogue.filter(t=>t.id!=="none"&&t.correction!=="none").map(t=>{
+ const ranked=catalogue.filter(t=>t.id!=="none"&&(t.correction!=="none"||(t.prevention||0)>0)).map(t=>{
    const q=posteriors[t.id]||{a:2+t.accuracy*30,b:2+(1-t.accuracy)*30};
    const expectedAcc=q.a/(q.a+q.b),uncertainty=Math.sqrt((q.a*q.b)/((q.a+q.b)**2*(q.a+q.b+1)));
    const cost=technologyBudgetCost(t,company,days);
    const potential=company.errorRate*company.demandIndex*company.skuCount*company.valueIndex*150;
-   const info=potential*t.coverage*expectedAcc*(Math.min(1,days/Math.max(1,t.frequencyDays))/days);
+   const correctionValue=t.correction!=="none"?
+     expectedAcc*Math.min(1,days/Math.max(1,t.frequencyDays))/days:0;
+   const preventionValue=(t.prevention||0)*0.4;
+   const info=potential*t.coverage*(correctionValue+preventionValue);
    const score=info+uncertainty*potential*0.06-cost/Math.max(1,days);
    return {t,score,expectedAcc,uncertainty};
  }).filter(v=>technologyBudgetCost(v.t,company,days)<=budget).sort((a,b)=>b.score-a.score);

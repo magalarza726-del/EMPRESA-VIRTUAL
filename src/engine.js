@@ -65,7 +65,7 @@ export function simulate(options={}){
    eligible(t,s)&&random(hashInt(company.id+"|"+seed+"|"+t.id+"|coverage|"+i))()<t.coverage)]));
  const cost={procurement:0,goodsSold:0,holding:0,shortage:0,monitoring:0,correction:0,shrink:0};
  const events=[];const history=[];const pending=[];
- const metrics={unitsDemanded:0,unitsSold:0,unitsLost:0,observations:0,successfulReadings:0,
+ const metrics={unitsDemanded:0,unitsSold:0,unitsLost:0,observations:0,successfulReadings:0,exactCountReadings:0,
    appliedCorrections:0,staleCorrectionsDiscarded:0,potentialChecks:0,iriAbs:0,iriBias:0,stockoutSkuDays:0,coveredUnique:0};
  let revenue=0,quantityPurchased=0,unitsReturned=0;
  const uniqueCovered=new Set();const snapshotEvery=Math.max(1,Math.ceil(days/100));
@@ -127,7 +127,14 @@ export function simulate(options={}){
      if(day%Math.max(1,Math.round(t.frequencyDays))!==0)continue;
      for(let i=0;i<products.length;i++){
        const s=products[i];
-       if(!coverageMasks.get(t.id)?.[i])continue;
+       // Mobile cycle-count audits rotate through SKU cohorts; stationary sensors keep fixed blind spots.
+       const coverageStep=Math.max(0,Math.floor(skuCount*t.coverage));
+       const interval=Math.max(1,Math.round(t.frequencyDays));
+       const auditRound=Math.floor(day/interval);
+       const rotatingAudit=t.family==="audit"&&t.coverage<1;
+       const auditIndex=((i-auditRound*coverageStep)%skuCount+skuCount)%skuCount;
+       const visible=rotatingAudit?(auditIndex<coverageStep&&eligible(t,s)):coverageMasks.get(t.id)?.[i];
+       if(!visible)continue;
        metrics.observations++;metrics.potentialChecks++;
        uniqueCovered.add(i);
        cost.monitoring+=t.scanCost;
@@ -142,6 +149,7 @@ export function simulate(options={}){
          observation=Math.floor(observation/grain)*grain+(s.record%grain);
        }
        observation=Math.max(0,observation);
+       if(observation===s.stock)metrics.exactCountReadings++;
        if(t.correction==="none")continue;
        const delay=Math.max(0,Math.round(t.latencyDays))+(t.correction==="drone"?1:0);
        // Delta based on the record at sample time preserves known later transactions.
@@ -186,6 +194,7 @@ export function simulate(options={}){
    iriMAE:metrics.iriAbs/n,iriBias:metrics.iriBias/n,absoluteDiscrepancy:Math.abs(trueLast-recordedLast),
    physicalEnd:trueLast,recordedEnd:recordedLast,endingInventoryValue:round2(products.reduce((v,s)=>v+s.stock*s.cost,0)),coveredFraction:uniqueCovered.size/skuCount,
    detectionAccuracy:metrics.observations?metrics.successfulReadings/metrics.observations:null,
+   countAccuracy:metrics.observations?metrics.exactCountReadings/metrics.observations:null,
    metrics:{...metrics,quantityPurchased,unitsReturned},history,events,
    observedProducts:options.includeProducts?products.map(s=>({sku:s.id,physical:s.stock,recorded:s.record,price:s.price,bulk:s.bulk})):undefined,
    disclosure:"Synthetic operational data; technology parameters are editable scenario assumptions, not validated vendor benchmarks."};
