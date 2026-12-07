@@ -52,6 +52,18 @@ export function simulate(options={}){
  const skuLimit=Math.max(1,Math.min(2000,Math.floor(options.skuLimit||64)));
  const skuCount=Math.min(company.skuCount,skuLimit);
  const seed=(options.seed??42)>>>0;
+ // Stress controls are dimensionless multipliers; these are experimental assumptions, not field estimates.
+ const scenario=options.scenario||{};
+ const clip=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
+ const errorMult=Math.max(0,scenario.errorMultiplier??1);
+ const shrinkMult=Math.max(0,scenario.shrinkMultiplier??1);
+ const laborMult=Math.max(0,scenario.laborMultiplier??1);
+ const monitoringCostMult=Math.max(0,scenario.monitoringCostMultiplier??1);
+ const shortageMult=Math.max(0,scenario.shortageMultiplier??1);
+ const latencyExtra=Math.max(0,Math.round(scenario.latencyExtraDays??0));
+ const accuracyMult=clip(scenario.accuracyMultiplier??1,0,2);
+ const coverageMult=clip(scenario.coverageMultiplier??1,0,1);
+ const auditMinutesMult=Math.max(0.1,scenario.auditMinutesMultiplier??1);
  // Independent event streams give matched demand shocks across competing policies.
  const mr=random(hashInt(company.id+"-"+seed+"-observations"));
  const catalogue=options.catalogue||makeCatalogue();
@@ -62,8 +74,15 @@ export function simulate(options={}){
    ["demand","receipts","error","shrink","returns","lead"].map(kind=>[kind,random(hashInt(company.id+"|"+seed+"|"+i+"|"+kind))])));
  // Coverage is structural: inaccessible locations stay inaccessible until hardware changes.
  const coverageMasks=new Map(technologies.map(t=>[t.id,products.map((s,i)=>
-   eligible(t,s)&&random(hashInt(company.id+"|"+seed+"|"+t.id+"|coverage|"+i))()<t.coverage)]));
+   eligible(t,s)&&random(hashInt(company.id+"|"+seed+"|"+t.id+"|coverage|"+i))()<t.coverage*coverageMult)]));
  const cost={procurement:0,goodsSold:0,holding:0,shortage:0,monitoring:0,correction:0,shrink:0};
+ // Separate base scanning effort and reconciliation effort. A handheld device is not free labor.
+ const auditMinutes={manual:8,cycle:5,barcode:3,rfid_hand:2.5,qr_mobile:3,
+   drone_cam:1.5,drone_rfid:1.5,lidar:2,scale_pallet:2};
+ const visitSetupMinutes={manual:45,cycle:25,barcode:15,rfid_hand:20,qr_mobile:20,
+   drone_cam:90,drone_rfid:90,lidar:55,scale_pallet:20};
+ const manualStaff=company.scale==="Grande"?4:company.scale==="Mediana"?2:1;
+ const wage=company.laborCost*laborMult*monitoringCostMult;
  const events=[];const history=[];const pending=[];
  const metrics={unitsDemanded:0,unitsSold:0,unitsLost:0,observations:0,successfulReadings:0,exactCountReadings:0,
    appliedCorrections:0,staleCorrectionsDiscarded:0,potentialChecks:0,iriAbs:0,iriBias:0,stockoutSkuDays:0,coveredUnique:0};
@@ -71,7 +90,7 @@ export function simulate(options={}){
  const uniqueCovered=new Set();const snapshotEvery=Math.max(1,Math.ceil(days/100));
  // Capex is amortized to the experiment horizon, representing an annualized operational charge.
  for(const t of technologies){
-   cost.monitoring+=(t.capex/365)*days+t.dailyCost*days+t.tagCost*skuCount;
+   cost.monitoring+=((t.capex/365)*days+t.dailyCost*days+t.tagCost*skuCount)*monitoringCostMult;
  }
  for(let day=0;day<days;day++){
    // Corrections are staged; at arrival apply measurement residual rather than stale absolute level.
@@ -87,11 +106,12 @@ export function simulate(options={}){
      }pending.splice(j,1);
    }
    let dayTrue=0,dayRecorded=0,dayDemand=0,daySold=0,dayGap=0,dayIri=0;
+   let manualMinutesLeft=manualStaff*480*Math.max(0,scenario.inspectionCapacityMultiplier??1);
    const weekday=day%7;const season=1+0.12*Math.sin(2*Math.PI*day/30);
    for(let i=0;i<products.length;i++){
      const s=products[i],rr=streams[i];
      const prevention=technologies.reduce((sum,t)=>sum+(coverageMasks.get(t.id)?.[i]?(t.prevention||0):0),0);
-     const effectiveErrorRate=company.errorRate*(1-Math.min(0.9,prevention));
+     const effectiveErrorRate=clip(company.errorRate*errorMult*(1-Math.min(0.9,prevention)));
      for(let k=s.pipeline.length-1;k>=0;k--)if(s.pipeline[k].due<=day){
        const q=s.pipeline[k].qty;s.stock+=q;s.onOrder-=q;
        // Receipt transactions can also be miscoded.
@@ -106,7 +126,7 @@ export function simulate(options={}){
      if(rr.error()<effectiveErrorRate){s.record-=Math.round(sold*(rr.error()<0.75?0.0:1.7));}
      else s.record-=sold;
      // Physical shrinkage is not simultaneously recorded in ERP.
-     if(s.stock>0&&rr.shrink()<company.shrinkRate){const loss=Math.min(s.stock,1+Math.floor(rr.shrink()*3));s.stock-=loss;metrics.unitsLost+=loss;cost.shrink+=loss*s.cost;}
+     if(s.stock>0&&rr.shrink()<clip(company.shrinkRate*shrinkMult)){const loss=Math.min(s.stock,1+Math.floor(rr.shrink()*3));s.stock-=loss;metrics.unitsLost+=loss;cost.shrink+=loss*s.cost;}
      if(rr.returns()<0.012&&s.stock>0){const returned=1;s.stock+=returned;unitsReturned+=returned;if(rr.returns()>effectiveErrorRate)s.record+=returned;}
      s.record=Math.max(0,s.record);
      const proj=s.record+s.onOrder;
@@ -116,7 +136,7 @@ export function simulate(options={}){
      }
      metrics.unitsDemanded+=demand;metrics.unitsSold+=sold;revenue+=sold*s.price;
      cost.goodsSold+=sold*s.cost;
-     cost.shortage+=missing*(0.12*s.price+1.4);
+     cost.shortage+=missing*(0.12*s.price+1.4)*shortageMult;
      cost.holding+=s.stock*s.cost*0.00038;
      if(missing>0)metrics.stockoutSkuDays++;
      dayTrue+=s.stock;dayDemand+=demand;daySold+=sold;dayGap+=missing;
@@ -124,21 +144,32 @@ export function simulate(options={}){
    // Each observation samples available SKUs; the agent never sees 'stock' here.
    for(const t of technologies){
      if(t.id==="none"||t.family==="control")continue;
-     if(day%Math.max(1,Math.round(t.frequencyDays))!==0)continue;
+     const interval=Math.max(1,Math.round(t.frequencyDays*Math.max(.1,scenario.frequencyMultiplier??1)));
+     if(day%interval!==0)continue;
+     const minutesPerScan=(auditMinutes[t.id]??0)*auditMinutesMult;
+     const isManual=minutesPerScan>0;
+     const setupMinutes=(visitSetupMinutes[t.id]??0)*auditMinutesMult;
+     if(isManual && manualMinutesLeft<setupMinutes+minutesPerScan)continue;
+     let visits=0;
      for(let i=0;i<products.length;i++){
        const s=products[i];
        // Mobile cycle-count audits rotate through SKU cohorts; stationary sensors keep fixed blind spots.
        const coverageStep=Math.max(0,Math.floor(skuCount*t.coverage));
-       const interval=Math.max(1,Math.round(t.frequencyDays));
        const auditRound=Math.floor(day/interval);
        const rotatingAudit=t.family==="audit"&&t.coverage<1;
        const auditIndex=((i-auditRound*coverageStep)%skuCount+skuCount)%skuCount;
        const visible=rotatingAudit?(auditIndex<coverageStep&&eligible(t,s)):coverageMasks.get(t.id)?.[i];
        if(!visible)continue;
+       if(isManual){
+         if(manualMinutesLeft<minutesPerScan+(!visits?setupMinutes:0))break;
+         manualMinutesLeft-=minutesPerScan+(!visits?setupMinutes:0);
+         cost.monitoring+=wage*(minutesPerScan+(!visits?setupMinutes:0))/60;
+       }
+       visits++;
        metrics.observations++;metrics.potentialChecks++;
        uniqueCovered.add(i);
-       cost.monitoring+=t.scanCost;
-       const readOk=mr()<t.accuracy;
+       cost.monitoring+=t.scanCost*monitoringCostMult;
+       const readOk=mr()<clip(t.accuracy*accuracyMult);
        if(readOk)metrics.successfulReadings++;
        const grain=t.granularity==="pallet"?96:t.granularity==="case"?12:1;
        let observation=s.stock;
@@ -151,10 +182,11 @@ export function simulate(options={}){
        observation=Math.max(0,observation);
        if(observation===s.stock)metrics.exactCountReadings++;
        if(t.correction==="none")continue;
-       const delay=Math.max(0,Math.round(t.latencyDays))+(t.correction==="drone"?1:0);
+       const delay=Math.max(0,Math.round(t.latencyDays))+latencyExtra+(t.correction==="drone"?1:0);
        // Delta based on the record at sample time preserves known later transactions.
        const delta=observation-s.record;
-       const fee=t.correction==="manual"?company.laborCost/35:t.correction==="drone"?0.08:0.012;
+       const fee=t.correction==="manual"?wage*(3*auditMinutesMult/60):
+         t.correction==="drone"?wage*(2*auditMinutesMult/60)+0.08:0.012*monitoringCostMult;
        if(delay===0){
          const before=s.record;s.record=Math.max(0,Math.round(s.record+delta));
          s.lastAppliedObservation=day;
@@ -197,7 +229,8 @@ export function simulate(options={}){
    countAccuracy:metrics.observations?metrics.exactCountReadings/metrics.observations:null,
    metrics:{...metrics,quantityPurchased,unitsReturned},history,events,
    observedProducts:options.includeProducts?products.map(s=>({sku:s.id,physical:s.stock,recorded:s.record,price:s.price,bulk:s.bulk})):undefined,
-   disclosure:"Synthetic operational data; technology parameters are editable scenario assumptions, not validated vendor benchmarks."};
+   scenario:scenario.id||"baseline",
+   disclosure:"Synthetic operational data; audit labor minutes, sensor performance, error rates and cost scenarios are unvalidated experimental assumptions."};
 }
 export function baselineComparison(company,catalogue,options={}){
  const config={company,catalogue,days:options.days||120,skuLimit:options.skuLimit||40,seed:options.seed??2026,budget:options.budget??company.budget};

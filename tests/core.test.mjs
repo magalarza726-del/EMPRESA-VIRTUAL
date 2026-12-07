@@ -123,3 +123,28 @@ test("non-correcting error-prevention technology may be selected",()=>{
  const ids=selectByWeights(firm,[t],START_WEIGHTS,{days:100});
  assert.deepEqual(ids,["picklight"]);
 });
+
+
+test("stress factors change economics without changing demand shock schedule",()=>{
+ const firm={...companies[25],budget:150000};
+ const params={company:firm,catalogue,days:90,skuLimit:25,seed:37,technologyIds:["manual","cycle"]};
+ const a=simulate(params);
+ const b=simulate({...params,scenario:{id:"cost-stress",laborMultiplier:8,monitoringCostMultiplier:2}});
+ assert.equal(a.metrics.unitsDemanded,b.metrics.unitsDemanded);
+ assert.ok(b.cost.monitoring>a.cost.monitoring);
+ assert.ok(b.profit<a.profit);
+});
+test("no-monitoring baseline is invariant under technology cost/accuracy stress",()=>{
+ const firm=companies[15],params={company:firm,catalogue,days:45,skuLimit:20,seed:41,technologyIds:[]};
+ const a=simulate(params);
+ const b=simulate({...params,scenario:{monitoringCostMultiplier:7,accuracyMultiplier:0.2,coverageMultiplier:0.1}});
+ assert.equal(a.profit,b.profit);
+ assert.equal(a.iriMAE,b.iriMAE);
+});
+test("audit capacity is bounded by staff-time and correction rate is not magically unlimited",()=>{
+ const firm={...companies[3],scale:"Pequeña",skuCount:300,budget:200000};
+ const t={...catalogue.find(x=>x.id==="manual"),frequencyDays:1};
+ const r=simulate({company:firm,catalogue:[t],days:1,skuLimit:250,seed:12,technologyIds:["manual"],
+  scenario:{inspectionCapacityMultiplier:0.2}});
+ assert.ok(r.metrics.observations<250);
+});
