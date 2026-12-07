@@ -2,6 +2,7 @@ import {makeCatalogue} from "./catalog.js";
 import {generateCompanies,simulate,baselineComparison} from "./engine.js";
 import {FEATURES,START_WEIGHTS,utility,featureVector,selectByWeights,formulaString} from "./selection.js";
 import {pickForModel} from "./trainer.js";
+import {pickBatchStrategy} from "./batch.js";
 import {safeStorage,persistProject,downloadFile,flattenCSV,parseCSV,inferDemandCSV,modelReportMarkdown} from "./data.js";
 
 const $=(id)=>document.getElementById(id);
@@ -20,6 +21,7 @@ const state={
  selectedTech:Array.isArray(persisted.selectedTech)?persisted.selectedTech:["cycle"],
  weights:Array.isArray(persisted.weights)&&persisted.weights.length===FEATURES.length?persisted.weights.slice():START_WEIGHTS.slice(),
  model:persisted.model||null,trainOutput:persisted.trainOutput||null,
+ autoBatch:persisted.autoBatch||null,autoProgress:null,
  sim:persisted.sim||null,comparisons:persisted.comparisons||[],
  validation:persisted.validation||null,testRun:Boolean(persisted.testRun),
  importResult:persisted.importResult||null,editorId:null,worker:null,workerJob:null,
@@ -28,7 +30,7 @@ state.companies.push(...state.imported);
 let toastTimer;
 function notify(s){$("toast").textContent=s;$("toast").classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("visible"),4200);}
 function persist(){
- const {companies,worker,workerJob,view,editorId,comparisons,...data}=state;
+ const {companies,worker,workerJob,view,editorId,comparisons,autoProgress,...data}=state;
  const small={...data,comparisons};
  const ok=persistProject(small);
  if(!ok)console.warn("Local storage unavailable/too large; export JSON to save.");
@@ -48,13 +50,13 @@ function go(view){
  if(view==="companies")renderCompanies();
  if(view==="technologies")renderTechnologies();
  if(view==="simulator")renderSimulator();
- if(view==="research")renderResearch();
+ if(view==="research"){renderResearch();renderAutoBatch();}
  if(view==="formula")renderFormula();
  if(view==="validation")renderValidation();
  if(view==="reports")renderReports();
 }
 function showState(message){$("worker-state").innerHTML='<span class="status-light"></span>'+safe(message);}
-function modelName(){return !state.model?"Sin entrenar":({evolution:"Evolutivo",bayes:"Bayes",bandit:"Bandit contextual"}[state.model.mode]||"Modelo");}
+function modelName(){return !state.model?"Sin entrenar":({evolution:"Evolutivo",bayes:"Bayes",bandit:"Bandit contextual",portfolio:"Portafolio autónomo",none:"Sin monitoreo"}[state.model.mode]||"Modelo");}
 function renderDashboard(){
  $("d-company-count").textContent=num(state.companies.length,0);
  $("d-tech-count").textContent=num(state.catalogue.length,0);
@@ -120,7 +122,7 @@ function readSimConfig(){
 }
 function simTechIds(s,cfg){
  return {none:[],manual:["manual"],cycle:["cycle"],rfid:["rfid_hand"],camera:["cam_fixed"],hybrid:["cycle","rfid_hand"],
- custom:state.selectedTech,model:pickForModel(cfg.company,state.catalogue,state.model,{days:cfg.days})}[s]||[];
+ custom:state.selectedTech,model:pickBatchStrategy(cfg.company,state.catalogue,state.model,{days:cfg.days})}[s]||[];
 }
 function runSimulator(){
  const cfg=readSimConfig(),strategy=$("sim-strategy").value;
@@ -192,11 +194,13 @@ function newWorker(){
  state.worker.onerror=err=>{notify("Error del motor de entrenamiento: "+err.message);setBusy(false);};
 }
 function setBusy(busy,job=null){
- const training=busy&&job==="train",validating=busy&&job==="validate";
+ const training=busy&&job==="train",validating=busy&&job==="validate",auto=busy&&job==="auto";
  $("train-start").disabled=busy;$("train-pause").disabled=!training;$("train-resume").disabled=true;
  $("train-stop").disabled=!training;$("validation-run").disabled=busy;
+ $("auto-start").disabled=busy;$("auto-pause").disabled=!auto;$("auto-resume").disabled=true;$("auto-stop").disabled=!auto;
+ $("auto-export").disabled=!state.autoBatch;
  state.workerJob=busy?job:null;
- showState(busy?(training?"Entrenando…":"Evaluando…"):"Listo");
+ showState(busy?(auto?"Lote de 1.000 empresas…":training?"Entrenando…":"Evaluando…"):"Listo");
 }
 function trainStart(){
  if(state.workerJob){notify("Ya existe un proceso activo.");return;}
@@ -208,9 +212,77 @@ function trainStart(){
  state.worker.postMessage({type:"start",options:opts});
  notify("Entrenamiento iniciado. Los resultados pertenecen a empresas virtuales sintéticas.");
 }
+function startAutoBatch(){
+ if(state.workerJob){notify("Hay otro experimento activo.");return;}
+ if(typeof Worker==="undefined"){notify("Este navegador no admite Web Workers.");return;}
+ const opts={mode:"auto",companyCount:1000,seed:Number($("auto-seed").value)||2026,
+   generations:Math.max(1,Math.min(300,Number($("auto-generations").value)||5)),
+   days:Math.max(1,Math.min(365,Number($("auto-days").value)||60)),
+   skuLimit:Math.max(1,Math.min(2000,Number($("auto-skus").value)||24)),
+   population:8,scenarios:10,portfolioSample:6,portfolioPairs:18,catalogue:state.catalogue};
+ state.autoBatch=null;state.autoProgress={stage:"start",step:0,total:1000};
+ state.testRun=false;state.validation=null;
+ newWorker();setBusy(true,"auto");renderAutoBatch();
+ state.worker.postMessage({type:"auto",options:opts});
+ notify("Las cuatro IA buscarán sus estrategias y evaluarán la ganadora en 1.000 empresas.");
+}
+function renderAutoBatch(){
+ const p=state.autoProgress,d=state.autoBatch;
+ $("auto-badge").textContent=state.workerJob==="auto"?"PROCESANDO":d?"COMPLETADO":"LISTO";
+ $("auto-export").disabled=!d;
+ const labels={start:"Preparando lotes",search:"Búsqueda autónoma de estrategias",
+   validating:"Torneo con 200 empresas de validación",selected:"Modelo ganador congelado",
+   train:"Barrido de las 600 empresas de entrenamiento",validation:"Barrido de las 200 empresas de validación",
+   test:"Prueba final en 200 empresas inéditas",done:"Evaluación de 1.000 empresas completada"};
+ const done=p?.stage==="done"||Boolean(d);
+ let count=0;
+ if(d)count=d.counts?.total||0;
+ else if(p?.stage==="train")count=p.step||0;
+ else if(p?.stage==="validation")count=600+(p.step||0);
+ else if(p?.stage==="test")count=800+(p.step||0);
+ const phase=done?"Investigación terminada":labels[p?.stage]||"Sin iniciar";
+ $("auto-count").textContent=num(count,0)+" / 1.000";
+ $("auto-phase").textContent=phase;
+ const percent=done?100:p?.stage==="search"?Math.min(35,5+30*(p.method==="portfolio"?1:p.method==="bandit"?.75:p.method==="bayes"?.5:.25)):
+ p?.stage==="validating"?35+20*(p.step||0)/200:
+ p?.stage==="selected"?55:
+ ["train","validation","test"].includes(p?.stage)?55+45*count/1000:0;
+ $("auto-progress").style.width=Math.max(0,Math.min(100,percent))+"%";
+ $("auto-detail").textContent=d?
+   "Ganador: "+(d.selected||"none")+" · "+d.days+" días, máximo "+d.skuLimit+" SKU por empresa · 600 + 200 + 200 perfiles sintéticos.":
+   p?"IA: "+(p.method||"preparando")+" · "+(p.step||0)+" / "+(p.total||1000)+
+     ". La búsqueda usa entrenamiento; la prueba no decide el ganador.":
+   "La búsqueda se inicia en 600 empresas; el campeón se evalúa sobre las 1.000, con 200 de prueba reservadas.";
+ $("auto-results").hidden=!d;
+ if(!d)return;
+ $("auto-winner").textContent=({evolution:"Evolutiva",bayes:"Bayes",bandit:"Bandit",portfolio:"Portafolio",none:"Sin monitoreo"}[d.selected]||d.selected);
+ $("auto-test-gain").textContent=num(d.summary?.test?.metrics?.improvement?.mean||0,2)+"%";
+ $("auto-evaluated").textContent=num(d.counts?.total||0,0);
+ $("auto-rank").innerHTML=(d.rankedValidation||[]).map(v=>
+   "<tr><td>"+safe(v.method)+"</td><td>"+num(v.score,3)+" %</td><td>"+v.companies+"</td></tr>").join("");
+ $("auto-popular").innerHTML=(d.popular||[]).map((v,i)=>
+   "<div class='rank-row'><b>"+(i+1)+"</b><span>"+safe(v.technologies)+"</span><strong>"+v.count+"</strong></div>").join("");
+}
+function exportAutoBatch(){
+ const d=state.autoBatch;
+ if(!d){notify("Primero completa un lote de 1.000 empresas.");return;}
+ const rows=["train","validation","test"].flatMap(split=>d.results[split]?.rows||[]);
+ downloadFile("IRL_lote_1000_empresas.csv",flattenCSV(rows),"text/csv;charset=utf-8");
+ notify("Exportadas "+rows.length+" empresas, una fila por empresa.");
+}
 function handleWorkerMessage(ev){
  const m=ev.data||{};
- if(m.type==="progress"){
+ if(m.type==="auto-progress"){
+   state.autoProgress=m;renderAutoBatch();
+ }else if(m.type==="auto-complete"){
+   if(m.result?.aborted){notify("El lote fue interrumpido antes de completar las 1.000 empresas.");}
+   else{
+     state.autoBatch=m.result;state.model=m.result.champion;state.testRun=true;
+     state.autoProgress={stage:"done",step:1000,total:1000,method:m.result.selected};
+     persist();notify("Lote de 1.000 empresas completado. Ganador: "+m.result.selected+".");
+   }
+   setBusy(false);renderAutoBatch();renderDashboard();renderReports();
+ }else if(m.type==="progress"){
    state.trainOutput={mode:m.mode,history:m.history,model:m.model};
    state.model=m.model;
    renderResearch();
@@ -226,8 +298,8 @@ function handleWorkerMessage(ev){
    notify("Evaluación finalizada: "+m.result.sampleSize+" empresas del conjunto "+m.result.split+".");
  }else if(m.type==="error"){
    setBusy(false);notify("Error: "+m.message);console.error(m.message);
- }else if(m.type==="paused"){$("train-badge").textContent="PAUSADO";}
- else if(m.type==="resumed"){$("train-badge").textContent="EJECUTANDO";}
+ }else if(m.type==="paused"){if(state.workerJob==="auto")$("auto-badge").textContent="PAUSADO";else $("train-badge").textContent="PAUSADO";}
+ else if(m.type==="resumed"){if(state.workerJob==="auto")$("auto-badge").textContent="PROCESANDO";else $("train-badge").textContent="EJECUTANDO";}
  else if(m.type==="stopped"){setBusy(false);$("train-badge").textContent="DETENIDO";}
 }
 function renderResearch(){
@@ -249,6 +321,9 @@ function renderFormula(){
  if(model&&model.mode!=="evolution"){
   $("formula-expression").textContent=model.mode==="bayes"?
    "Posterior de exactitud por tecnología: Beta(α, β). Selección según valor estimado y restricciones.":
+   model.mode==="portfolio"?
+   "Política por contexto: combinación de tecnologías factibles que obtuvo el mejor rendimiento simulado en entrenamiento.":
+   model.mode==="none"?"Sin monitoreo adicional: política de referencia elegida en validación.":
    "Q(contexto, acción): utilidad esperada aprendida por bandit. Política: argmax Q.";
  }else $("formula-expression").textContent=formulaString(state.weights);
  $("formula-weights").innerHTML=FEATURES.map((f,i)=>{
@@ -260,7 +335,7 @@ function renderFormula(){
 function renderRanking(){
  const c=company();
  if(state.model&&state.model.mode!=="evolution"){
-  const picks=pickForModel(c,state.catalogue,state.model,{days:120});
+  const picks=pickBatchStrategy(c,state.catalogue,state.model,{days:120});
   let lines='<div class="notice note">Selección '+safe(state.model.mode)+" · "+(picks.length?picks.map(safe).join(" + "):"sin tecnología adicional")+"</div>";
   if(state.model.mode==="bayes"){
     lines+=state.catalogue.filter(t=>t.id!=="none").slice(0,10).map(t=>{
@@ -268,6 +343,10 @@ function renderRanking(){
       const estimate=q?q.a/(q.a+q.b):t.accuracy;
       return '<div class="rank-row"><b>β</b><span>'+safe(t.name)+'</span><strong>'+pct(estimate)+'</strong></div>';
     }).join("");
+  }else if(state.model.mode==="portfolio"){
+    lines+='<p class="fine">Portafolio seleccionado para el contexto de esta empresa. La IA probó tecnologías individuales y combinaciones con restricciones presupuestarias.</p>';
+  }else if(state.model.mode==="none"){
+    lines+='<p class="fine">La validación favoreció no añadir monitoreo bajo estos costos y parámetros supuestos.</p>';
   }else{
     lines+='<p class="fine">Contexto discreto y valores Q. Estos valores son utilidades promedio, no probabilidades.</p>';
   }
@@ -303,11 +382,11 @@ function renderValidation(){
 function renderReports(){
  $("report-sim").textContent=state.sim?"Semilla "+state.sim.seed:"—";
  $("report-model").textContent=modelName();
- $("report-test").textContent=state.testRun?"Evaluado":"Pendiente";
+ $("report-test").textContent=state.autoBatch?"200 de 200 · lote":state.testRun?"Evaluado":"Pendiente";
 }
 function projectSnapshot(){return {version:"1.0",exported:new Date().toISOString(),companies:state.companies,
   catalogue:state.catalogue,selectedCompany:state.selectedCompany,selectedTech:state.selectedTech,
-  imported:state.imported,weights:state.weights,model:state.model,trainOutput:state.trainOutput,sim:state.sim,
+  imported:state.imported,weights:state.weights,model:state.model,trainOutput:state.trainOutput,autoBatch:state.autoBatch,sim:state.sim,
   comparisons:state.comparisons,validation:state.validation,testRun:state.testRun,importResult:state.importResult,
   disclaimer:"Company operations synthetic unless sales-calibrated via local import; technology parameters illustrative."};}
 function exportJSON(){downloadFile("empresa-virtual-experimento-v1.json",JSON.stringify(projectSnapshot(),null,2));notify("Proyecto JSON exportado.");}
@@ -346,9 +425,9 @@ async function importProject(file){
  try{
   const data=JSON.parse(await file.text());
   if(data.version!=="1.0"||!Array.isArray(data.catalogue))throw Error("El proyecto no tiene el formato IRL v1.0.");
-  const keys=["catalogue","selectedCompany","selectedTech","imported","weights","model","trainOutput","sim","comparisons","validation","testRun","importResult"];
+  const keys=["catalogue","selectedCompany","selectedTech","imported","weights","model","trainOutput","autoBatch","sim","comparisons","validation","testRun","importResult"];
   for(const k of keys)if(k in data)state[k]=data[k];
-  state.companies=[...baseCompanies,...(state.imported||[])];
+  state.companies=[...baseCompanies,...(state.imported||[])];state.autoProgress=state.autoBatch?{stage:"done",step:1000,total:1000}:null;
   state.selectedCompany=state.companies.find(c=>c.id===state.selectedCompany)?.id||"EV-0001";
   renderCompanyOptions();persist();go("dashboard");notify("Proyecto importado.");
  }catch(err){notify("Error importando proyecto: "+err.message);}
@@ -385,6 +464,11 @@ function listen(){
  };
  $("sim-company").onchange=()=>{state.selectedCompany=$("sim-company").value;$("sim-budget").value=company().budget;persist();};
  $("sim-run").onclick=runSimulator;
+ $("auto-start").onclick=startAutoBatch;
+ $("auto-pause").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"pause"});$("auto-pause").disabled=true;$("auto-resume").disabled=false;};
+ $("auto-resume").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"resume"});$("auto-pause").disabled=false;$("auto-resume").disabled=true;};
+ $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 1.000 empresas.");};
+ $("auto-export").onclick=exportAutoBatch;
  $("train-start").onclick=trainStart;
  $("train-pause").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"pause"});$("train-pause").disabled=true;$("train-resume").disabled=false;};
  $("train-resume").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"resume"});$("train-pause").disabled=false;$("train-resume").disabled=true;};
@@ -403,7 +487,7 @@ function listen(){
  $("formula-weights").onchange=persist;
  $("formula-reset").onclick=()=>{state.weights=START_WEIGHTS.slice();state.model={mode:"evolution",weights:state.weights.slice(),edited:true};state.validation=null;state.testRun=false;persist();renderFormula();notify("Pesos restablecidos; validación anterior invalidada.");};
  $("validation-run").onclick=validateStart;
- $("export-json").onclick=exportJSON;$("export-csv").onclick=exportCSV;$("export-validation").onclick=exportValidation;
+ $("export-json").onclick=exportJSON;$("export-csv").onclick=exportCSV;$("export-validation").onclick=exportValidation;$("export-batch").onclick=exportAutoBatch;
  $("export-md").onclick=()=>{downloadFile("irl-reporte-investigacion.md",modelReportMarkdown(projectSnapshot()),"text/markdown");notify("Reporte Markdown exportado.");};
  $("csv-import").onchange=e=>handleCSV(e.target.files?.[0]);
  $("download-example").onclick=()=>downloadFile("plantilla-ventas-irl.csv","Store,Item,Date,Sales\nA,S001,2026-01-01,14\nA,S001,2026-01-02,17\nB,S002,2026-01-01,20\n","text/csv");
