@@ -1,0 +1,34 @@
+import {generateCompanies} from "./engine.js";
+import {makeCatalogue} from "./catalog.js";
+import {trainEvolution,trainBayes,trainBandit,validateModel} from "./trainer.js";
+let runId=0,active=true,paused=false;
+const wait=()=>new Promise(r=>setTimeout(r,40));
+self.onmessage=async function(event){
+ const msg=event.data||{};
+ if(msg.type==="stop"){active=false;runId++;self.postMessage({type:"stopped"});return;}
+ if(msg.type==="pause"){paused=true;self.postMessage({type:"paused"});return;}
+ if(msg.type==="resume"){paused=false;self.postMessage({type:"resumed"});return;}
+ if(msg.type!=="start"&&msg.type!=="validate")return;
+ const thisRun=++runId;active=true;paused=false;
+ const allowed=()=>active&&thisRun===runId;
+ const progress=async p=>{
+  while(paused&&allowed())await wait();
+  if(allowed())self.postMessage(p);
+ };
+ // Real pauses take effect between generations; no GUI thread blocking.
+ try{
+  const opts=msg.options||{};
+  const companies=opts.companies||generateCompanies(opts.companyCount||1000,opts.seed||2026);
+  const catalogue=opts.catalogue||makeCatalogue();
+  const callback=p=>{if(allowed())self.postMessage(p);};
+  let result;
+  if(msg.type==="validate")result=await validateModel({...opts,companies,catalogue},callback,allowed);
+  else{
+    const args={...opts,companies,catalogue};
+    if(opts.mode==="bayes")result=await trainBayes(args,callback,allowed);
+    else if(opts.mode==="bandit")result=await trainBandit(args,callback,allowed);
+    else result=await trainEvolution(args,callback,allowed);
+  }
+  if(allowed())self.postMessage({type:msg.type==="validate"?"validated":"complete",result});
+ }catch(error){self.postMessage({type:"error",message:String(error?.stack||error)});}
+};
