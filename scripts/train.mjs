@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+import {writeFile} from "node:fs/promises";
+import {generateCompanies} from "../src/engine.js";
+import {makeCatalogue} from "../src/catalog.js";
+import {trainEvolution,trainBayes,trainBandit,validateModel} from "../src/trainer.js";
+
+const args=process.argv.slice(2);
+function val(flag,def){const i=args.indexOf("--"+flag);return i<0||!args[i+1]?def:args[i+1];}
+const opts={
+ mode:String(val("mode","evolution")),generations:Number(val("generations","18")),
+ population:Number(val("population","12")),scenarios:Number(val("scenarios","8")),
+ days:Number(val("days","90")),skuLimit:Number(val("sku","24")),
+ seed:Number(val("seed","2026")),companyCount:Number(val("companies","1000"))
+};
+if(!["evolution","bayes","bandit"].includes(opts.mode))throw Error("--mode: evolution | bayes | bandit");
+if(!(opts.companyCount>=30&&opts.companyCount<=20000))throw Error("--companies must be 30..20000");
+const companies=generateCompanies(opts.companyCount,opts.seed),catalogue=makeCatalogue();
+console.log("Inventory Research Lab 1.0 / "+opts.mode+" / "+opts.companyCount+" synthetic companies.");
+const trainer={evolution:trainEvolution,bayes:trainBayes,bandit:trainBandit}[opts.mode];
+const result=await trainer({...opts,companies,catalogue},function(p){
+ if(p.type==="progress")console.log("Generation "+p.generation+"/"+p.total+" | train "+p.record.train.toFixed(2)+"% | validation "+p.record.validation.toFixed(2)+"%");
+});
+const out={version:"1.0",created:new Date().toISOString(),training:result,disclosure:"Synthetic company profiles and assumed technology parameters."};
+if(args.includes("--test")){
+ const n=Number(val("test-sample","80"));
+ out.test=await validateModel({companies,catalogue,model:result.model,split:"test",
+    sampleLimit:n,days:opts.days,skuLimit:opts.skuLimit,seed:opts.seed});
+ console.log("Final holdout evaluated. Do not tune the selected model on these results.");
+}
+const filename=String(val("output","training.json"));
+await writeFile(filename,JSON.stringify(out,null,2));
+console.log("Saved "+filename);
