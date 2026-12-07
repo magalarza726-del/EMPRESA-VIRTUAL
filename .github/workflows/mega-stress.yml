@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: irl-mega-${ github.ref }}
+  group: irl-mega-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -72,7 +72,7 @@ jobs:
           retention-days: 30
 
   stress:
-    name: Annual 12-scenario stress shard ${ matrix.shard }}
+    name: Annual 12-scenario stress shard ${{ matrix.shard }}
     needs: select
     runs-on: ubuntu-latest
     timeout-minutes: 345
@@ -91,13 +91,13 @@ jobs:
           name: irl-mega-frozen-model
       - name: Frozen-policy matched stress test (365 days, 96 SKU, 2 seeds)
         run: |
-          node scripts/mega-stress.mjs --shard ${ matrix.shard }} --shards 8 --seed 2026 --days 365 --sku 96 --repetitions 2 --max-minutes 315 --model frozen-model.json --output stress-shard-${ matrix.shard }}
+          node scripts/mega-stress.mjs --shard ${{ matrix.shard }} --shards 8 --seed 2026 --days 365 --sku 96 --repetitions 2 --max-minutes 315 --model frozen-model.json --output stress-shard-${{ matrix.shard }}
       - name: Preserve each shard and coverage counters, including partial runs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: irl-mega-stress-shard-${ matrix.shard }}
-          path: stress-shard-${ matrix.shard }}.*
+          name: irl-mega-stress-shard-${{ matrix.shard }}
+          path: stress-shard-${{ matrix.shard }}.*
           if-no-files-found: warn
           retention-days: 30
 
