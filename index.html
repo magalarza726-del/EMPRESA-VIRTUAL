@@ -48,7 +48,7 @@
           <div><p class="kicker">SIMULACIÓN · OPTIMIZACIÓN · EVIDENCIA</p>
             <h1>El futuro del inventario<br><em>se aprende.</em></h1>
             <p class="lead">Un laboratorio experimental para investigar cómo elegir tecnologías de monitoreo cuando el inventario registrado no coincide con la realidad.</p>
-            <div class="action-row"><button class="button primary" data-go="simulator">Iniciar simulación <span>↗</span></button><button class="button outline" data-go="research">Entrenar una política</button></div>
+            <div class="action-row"><button class="button primary" data-go="simulator">Iniciar simulación <span>↗</span></button><button class="button outline" data-go="research">Lote autónomo · 1.000 empresas</button></div>
           </div>
           <div class="hero-illustration" aria-hidden="true">
             <div class="hero-grid"></div><span class="hero-tiny">DIGITAL TWIN / 01</span>
@@ -128,6 +128,47 @@
 
       <section class="view" id="view-research">
         <div class="page-heading"><div><p class="kicker">04 / INVESTIGACIÓN Y APRENDIZAJE</p><h1>Miles de decisiones.<br><em>Una política que evoluciona.</em></h1><p class="lead compact">Compara funciones evolutivas, selección bayesiana y aprendizaje por refuerzo ligero sin utilizar el estado físico oculto para decidir.</p></div></div>
+
+        <div class="panel auto-lab">
+          <div class="panel-head">
+            <div><p class="kicker">MODO PRINCIPAL · LOTE DE INVESTIGACIÓN</p>
+              <h2>Búsqueda autónoma: 1.000 empresas</h2>
+              <p class="fine">Las IA exploran estrategias y combinaciones sin que tengas que elegir una tecnología. Después se evalúa la ganadora en las 1.000 empresas (600/200/200).</p>
+            </div>
+            <span id="auto-badge" class="chip">LISTO</span>
+          </div>
+          <div class="batch-distribution"><span>600 · Entrenamiento</span><span>200 · Validación</span><span>200 · Prueba reservada</span></div>
+          <div class="field-grid batch-fields">
+            <label>Generaciones de búsqueda<input id="auto-generations" type="number" min="1" max="300" value="5"></label>
+            <label>Duración por empresa (días)<input id="auto-days" type="number" min="1" max="365" value="60"></label>
+            <label>SKU simulados por empresa<input id="auto-skus" type="number" min="1" max="2000" value="24"></label>
+            <label>Semilla<input id="auto-seed" type="number" value="2026"></label>
+          </div>
+          <div class="action-row">
+            <button id="auto-start" class="button primary">▶ Simular las 1.000 y buscar la mejor estrategia</button>
+            <button id="auto-pause" class="button outline" disabled>Pausar</button>
+            <button id="auto-resume" class="button outline" disabled>Reanudar</button>
+            <button id="auto-stop" class="button ghost" disabled>Detener</button>
+            <button id="auto-export" class="button outline" disabled>↧ Descargar 1.000 resultados CSV</button>
+          </div>
+          <div class="batch-status">
+            <div class="batch-numbers"><strong id="auto-count">0 / 1.000</strong><span id="auto-phase">Sin iniciar · cada IA buscará sus propias tecnologías</span></div>
+            <div class="progress-track"><div id="auto-progress" class="progress-fill"></div></div>
+            <p id="auto-detail" class="fine">El conjunto de prueba se mantiene reservado hasta congelar la estrategia ganadora. El entrenamiento funciona mientras esta pestaña permanezca abierta.</p>
+          </div>
+          <div id="auto-results" hidden>
+            <div class="metric-grid three">
+              <div class="metric-card"><p>IA ganadora</p><strong id="auto-winner">—</strong><span>Elegida por las 200 empresas de validación</span></div>
+              <div class="metric-card"><p>Mejora media · prueba</p><strong id="auto-test-gain">—</strong><span>Comparada con no monitorear</span></div>
+              <div class="metric-card"><p>Empresas realmente evaluadas</p><strong id="auto-evaluated">—</strong><span>Informes individuales, sin duplicar firmas</span></div>
+            </div>
+            <div class="two-up">
+              <div><h3>Comparación de IA en validación</h3><div class="table-wrap"><table><thead><tr><th>Modelo</th><th>Mejora promedio</th><th>Empresas</th></tr></thead><tbody id="auto-rank"></tbody></table></div></div>
+              <div><h3>Configuraciones elegidas por la IA ganadora</h3><div id="auto-popular" class="rank-list"></div></div>
+            </div>
+          </div>
+          <div class="notice note">Las 1.000 empresas son perfiles <strong>sintéticos</strong>. La IA busca dentro de nuestro simulador; no se afirma que haya encontrado un óptimo industrial universal. El límite de SKU por empresa controla el costo computacional.</div>
+        </div>
         <div class="two-up unequal">
           <div class="panel"><div class="panel-head"><div><p class="kicker">PARÁMETROS</p><h2>Configurar entrenamiento</h2></div></div>
             <div class="field-grid single">
@@ -187,6 +228,7 @@
           <div class="panel"><p class="kicker">EXPORTAR</p><h2>Archivos del experimento</h2><div class="export-list">
             <button id="export-json"><span><strong>Proyecto completo JSON</strong><small>Empresa, tecnologías, fórmulas, semillas y resultados</small></span><span>↧</span></button>
             <button id="export-csv"><span><strong>Serie temporal CSV</strong><small>Inventario físico, ERP, IRI y demanda</small></span><span>↧</span></button>
+            <button id="export-batch"><span><strong>Lote completo de 1.000 empresas CSV</strong><small>IA ganadora, presupuesto, tecnologías y resultados por empresa</small></span><span>↧</span></button>
             <button id="export-validation"><span><strong>Evaluación por empresa CSV</strong><small>Métricas comparativas del conjunto evaluado</small></span><span>↧</span></button>
             <button id="export-md"><span><strong>Reporte científico Markdown</strong><small>Resultados, contexto y limitaciones</small></span><span>↧</span></button>
           </div></div>
