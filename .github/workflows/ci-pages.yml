@@ -34,6 +34,29 @@ jobs:
           grep -q 'src/app.js' index.html
           grep -q 'assets/style.css' index.html
 
+
+  batch-evidence:
+    name: Example autonomous 1000-company full batch
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run 1000-firm autonomous tournament
+        run: |
+          node scripts/train.mjs --mode auto --generations 3 --population 6 --scenarios 8 --days 30 --sku 12 --companies 1000 --output auto-lote-1000.json
+      - name: Assert real full-cohort output
+        run: |
+          node --input-type=module -e 'import fs from "node:fs";const data=JSON.parse(fs.readFileSync("auto-lote-1000.json"));const r=data.training;if(r.counts.total!==1000||r.counts.train!==600||r.counts.validation!==200||r.counts.test!==200)process.exit(1);console.log("Winner:",r.selected,"Companies:",r.counts.total,"Test gain:",r.summary.test.metrics.improvement.mean);'
+      - name: Publish downloadable experiment output
+        uses: actions/upload-artifact@v4
+        with:
+          name: empresa-virtual-lote-1000-ejemplo
+          path: auto-lote-1000.json
+          retention-days: 14
+
   deploy:
     name: Deploy GitHub Pages
     needs: tests
