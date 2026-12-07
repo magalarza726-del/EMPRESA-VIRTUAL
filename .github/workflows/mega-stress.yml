@@ -1,0 +1,134 @@
+name: MEGA scientific sensitivity - frozen AI on 10000 virtual firms
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mega-stress.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irl-mega-${ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify simulator and stress harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check
+      - run: npm test
+
+  select:
+    name: Freeze a champion on 6000 training and 2000 validation firms
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 10000-firm baseline selection and evaluation
+        run: |
+          node scripts/train.mjs --mode auto --generations 6 --population 10 --scenarios 16 --days 120 --sku 64 --companies 10000 --seed 2026 --output mega-reference.json
+      - name: Freeze chosen strategy without test-driven tuning
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile,writeFile} from 'node:fs/promises';
+          const raw=JSON.parse(await readFile('mega-reference.json','utf8'));
+          const b=raw.training;
+          if(b.counts.total!==10000 || b.counts.train!==6000 || b.counts.validation!==2000 || b.counts.test!==2000)
+            throw Error('Cohort check failed.');
+          await writeFile('frozen-model.json',JSON.stringify({
+            version:'2.1.0',seed:2026,selected:b.selected,model:b.champion,
+            selectionOn:'training and validation only',testCount:2000,
+            note:'Synthetic parameters only; stress test does not change the frozen champion.'
+          },null,2));
+          console.log('Frozen model:',b.selected,'test mean gain:',b.analysis.test.weighted.improvement,
+                      'test positive-company rate:',b.analysis.test.winRate);
+          NODE
+      - name: Upload frozen scientific model for independent stress jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: irl-mega-frozen-model
+          path: frozen-model.json
+          retention-days: 30
+      - name: Upload complete 10000-company baseline and PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: irl-mega-baseline-10000
+          path: |
+            mega-reference.json
+            mega-reference.csv
+            mega-reference.pdf
+          retention-days: 30
+
+  stress:
+    name: Annual 12-scenario stress shard ${ matrix.shard }}
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: irl-mega-frozen-model
+      - name: Frozen-policy matched stress test (365 days, 96 SKU, 2 seeds)
+        run: |
+          node scripts/mega-stress.mjs --shard ${ matrix.shard }} --shards 8 --seed 2026 --days 365 --sku 96 --repetitions 2 --max-minutes 315 --model frozen-model.json --output stress-shard-${ matrix.shard }}
+      - name: Preserve each shard and coverage counters, including partial runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irl-mega-stress-shard-${ matrix.shard }}
+          path: stress-shard-${ matrix.shard }}.*
+          if-no-files-found: warn
+          retention-days: 30
+
+  analyze:
+    name: Merge paired experiments and evaluate robustness
+    needs: [select, stress]
+    if: always() && needs.select.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: irl-mega-stress-shard-*
+          merge-multiple: true
+          path: stress-results
+      - name: Audit all row counts and bootstrap the test cohort
+        run: |
+          node scripts/mega-report.mjs stress-results mega-resumen
+          cat mega-resumen.md
+      - name: Downloadable machine-readable and human-readable findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irl-mega-final-scientific-summary
+          path: |
+            mega-resumen.json
+            mega-resumen.csv
+            mega-resumen.md
+          if-no-files-found: warn
+          retention-days: 30
