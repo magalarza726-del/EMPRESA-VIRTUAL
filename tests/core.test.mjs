@@ -69,7 +69,7 @@ test("local CSV extraction does not infer hidden IRI",()=>{
  const rows=parseCSV("Store,Item,Date,Sales\nA,SKU1,2026-01-01,14\nA,SKU1,2026-01-02,16\n");
  const x=inferDemandCSV(rows);
  assert.equal(x.storeCount,1);assert.equal(x.series[0].meanDemand,15);
- assert.match(x.disclaimer,/No/);
+ assert.match(x.disclaimer,/no/i);
  assert.ok(flattenCSV([{a:1,b:"hello"}]).includes("hello"));
 });
 test("evolution, Bayes, contextual bandit train and evaluate",async()=>{

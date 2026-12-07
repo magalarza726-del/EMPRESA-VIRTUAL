@@ -40,7 +40,7 @@ export async function trainEvolution(options={},progress=()=>{},control=()=>true
    START_WEIGHTS.map(x=>cap(x+(r()-.5)*2.5)));
  let history=[],bestModel=null,bestValid=-Infinity,bestTrain=-Infinity;
  for(let generation=1;generation<=opts.generations;generation++){
-  if(!control())break;
+  if(!(await control()))break;
   const trainingSample=sample(train,opts.scenarios,r),fit=[];
   for(const weights of population){
     const evaluation=evaluateWeights(weights,trainingSample,catalogue,opts,generation);
@@ -79,7 +79,7 @@ export async function trainBayes(options={},progress=()=>{},control=()=>true){
  const history=[];
  let best=-Infinity,bestPosterior={};
  for(let generation=1;generation<=opts.generations;generation++){
-  if(!control())break;
+  if(!(await control()))break;
   // Assume audited calibration samples. Labels are accessible during calibration, not from hidden stock during deployment.
   for(const t of catalogue){
     if(t.id==="none")continue;
@@ -131,7 +131,7 @@ export async function trainBandit(options={},progress=()=>{},control=()=>true){
  const catalogue=options.catalogue||makeCatalogue(),q={},n={},history=[];
  let bestModel=null,bestValid=-Infinity;
  for(let generation=1;generation<=opts.generations;generation++){
-  if(!control())break;
+  if(!(await control()))break;
   const rewards=[];
   for(const firm of sample(train,opts.scenarios*3,r)){
     const key=banditContext(firm);
@@ -174,7 +174,7 @@ export async function validateModel(options={},progress=()=>{},control=()=>true)
  const strategies={none:[],manual:["manual"],hybrid:["cycle","rfid_hand"],model:null};
  const raw=Object.fromEntries(Object.keys(strategies).map(k=>[k,[]]));
  for(let idx=0;idx<selected.length;idx++){
-  if(!control())break;
+  if(!(await control()))break;
   const firm=selected[idx],params={company:firm,catalogue,seed:opts.seed+123,days:opts.days,skuLimit:opts.skuLimit};
   const base=simulate({...params,technologyIds:[]});
   for(const [key,ids] of Object.entries(strategies)){

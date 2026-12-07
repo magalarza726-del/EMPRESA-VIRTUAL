@@ -11,6 +11,7 @@ self.onmessage=async function(event){
  if(msg.type!=="start"&&msg.type!=="validate")return;
  const thisRun=++runId;active=true;paused=false;
  const allowed=()=>active&&thisRun===runId;
+ const gate=async()=>{while(paused&&allowed())await wait();return allowed();};
  const progress=async p=>{
   while(paused&&allowed())await wait();
   if(allowed())self.postMessage(p);
@@ -22,12 +23,12 @@ self.onmessage=async function(event){
   const catalogue=opts.catalogue||makeCatalogue();
   const callback=p=>{if(allowed())self.postMessage(p);};
   let result;
-  if(msg.type==="validate")result=await validateModel({...opts,companies,catalogue},callback,allowed);
+  if(msg.type==="validate")result=await validateModel({...opts,companies,catalogue},callback,gate);
   else{
     const args={...opts,companies,catalogue};
-    if(opts.mode==="bayes")result=await trainBayes(args,callback,allowed);
-    else if(opts.mode==="bandit")result=await trainBandit(args,callback,allowed);
-    else result=await trainEvolution(args,callback,allowed);
+    if(opts.mode==="bayes")result=await trainBayes(args,callback,gate);
+    else if(opts.mode==="bandit")result=await trainBandit(args,callback,gate);
+    else result=await trainEvolution(args,callback,gate);
   }
   if(allowed())self.postMessage({type:msg.type==="validate"?"validated":"complete",result});
  }catch(error){self.postMessage({type:"error",message:String(error?.stack||error)});}
