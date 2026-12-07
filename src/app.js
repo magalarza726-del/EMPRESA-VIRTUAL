@@ -1,9 +1,13 @@
 import {makeCatalogue} from "./catalog.js";
 import {generateCompanies,simulate,baselineComparison} from "./engine.js";
+import {generateCalibratedCompanies,CENSUS_SUSB_2022,PUBLIC_DEMAND_SOURCES} from "./calibration.js";
+import {technologyEvidence,technologyEvidenceAudit,EVIDENCE_SOURCES} from "./evidence.js";
+import {makeScientificPdf,pdfFileName} from "./pdf.js";
+import {analyzeTechnologyTrialCSV} from "./technology-trials.js";
 import {FEATURES,START_WEIGHTS,utility,featureVector,selectByWeights,formulaString} from "./selection.js";
 import {pickForModel} from "./trainer.js";
 import {pickBatchStrategy} from "./batch.js";
-import {safeStorage,persistProject,downloadFile,flattenCSV,parseCSV,inferDemandCSV,modelReportMarkdown} from "./data.js";
+import {safeStorage,persistProject,downloadFile,flattenCSV,parseCSV,inferDemandCSV,modelReportMarkdown,storeLargeBatch,loadLargeBatch} from "./data.js";
 
 const $=(id)=>document.getElementById(id);
 const $$=(selector,scope=document)=>Array.from(scope.querySelectorAll(selector));
@@ -11,17 +15,17 @@ const money=x=>new Intl.NumberFormat("es-EC",{style:"currency",currency:"USD",ma
 const num=(x,d=2)=>Number(x||0).toLocaleString("es-EC",{maximumFractionDigits:d});
 const pct=(x,d=1)=>num(x*100,d)+"%";
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const baseCompanies=generateCompanies(1000,2026);
+const baseCompanies=generateCalibratedCompanies(10000,2026);
 const persisted=safeStorage();
 const state={
  companies:baseCompanies,
  catalogue:Array.isArray(persisted.catalogue)&&persisted.catalogue.length>0?persisted.catalogue:makeCatalogue(),
  imported:Array.isArray(persisted.imported)?persisted.imported:[],
- selectedCompany:persisted.selectedCompany||"EV-0001",
+ selectedCompany:(persisted.selectedCompany||"EV-00001").replace(/^EV-0*(\d+)$/,(m,n)=>"EV-"+String(n).padStart(5,"0")),
  selectedTech:Array.isArray(persisted.selectedTech)?persisted.selectedTech:["cycle"],
  weights:Array.isArray(persisted.weights)&&persisted.weights.length===FEATURES.length?persisted.weights.slice():START_WEIGHTS.slice(),
  model:persisted.model||null,trainOutput:persisted.trainOutput||null,
- autoBatch:persisted.autoBatch||null,autoProgress:null,
+ autoBatch:persisted.autoBatch||null,autoProgress:null,technologyTrials:persisted.technologyTrials||null,
  sim:persisted.sim||null,comparisons:persisted.comparisons||[],
  validation:persisted.validation||null,testRun:Boolean(persisted.testRun),
  importResult:persisted.importResult||null,editorId:null,worker:null,workerJob:null,
@@ -29,7 +33,7 @@ const state={
 state.companies.push(...state.imported);
 let toastTimer;
 let startupTimer=null,heartbeatTimer=null,workerReady=false,workerAcknowledged=false,workerLastMessage=0;
-const WORKER_VERSION="1.2.1";
+const WORKER_VERSION="2.0.0";
 function clearWorkerMonitors(){
  if(startupTimer!==null){clearTimeout(startupTimer);startupTimer=null;}
  if(heartbeatTimer!==null){clearInterval(heartbeatTimer);heartbeatTimer=null;}
@@ -40,7 +44,7 @@ function workerFailure(message){
  if(state.worker){state.worker.terminate();state.worker=null;}
  setBusy(false);
  if(current==="auto"){
-  state.autoProgress={stage:"failed",method:"error",step:0,total:1000,error:message};
+  state.autoProgress={stage:"failed",method:"error",step:0,total:10000,error:message};
   renderAutoBatch();
  }
  notify(message);
@@ -65,7 +69,7 @@ function watchWorkerStartup(){
 function notify(s){$("toast").textContent=s;$("toast").classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("visible"),4200);}
 function persist(){
  const {companies,worker,workerJob,view,editorId,comparisons,autoProgress,...data}=state;
- const small={...data,comparisons};
+ const small={...data,autoBatch:data.autoBatch?{...data.autoBatch,results:undefined,models:undefined,discovery:undefined}:null,comparisons};
  const ok=persistProject(small);
  if(!ok)console.warn("Local storage unavailable/too large; export JSON to save.");
 }
@@ -99,8 +103,10 @@ function renderDashboard(){
 function renderCompanyOptions(){
  for(const id of ["sim-company","formula-company"]){
   const el=$(id),old=el.value||state.selectedCompany;
-  el.innerHTML=state.companies.map(c=>'<option value="'+safe(c.id)+'">'+safe(c.id+" · "+c.sector+" · "+c.scale)+'</option>').join("");
-  el.value=state.companies.some(c=>c.id===old)?old:state.selectedCompany;
+  const choice=state.companies.find(c=>c.id===old),visible=state.companies.slice(0,250);
+  if(choice&&!visible.includes(choice))visible.push(choice);
+  el.innerHTML=visible.map(c=>'<option value="'+safe(c.id)+'">'+safe(c.id+" · "+c.sector+" · "+c.scale)+'</option>').join("");
+  el.value=choice?choice.id:visible[0]?.id;
  }
 }
 function renderCompanies(){
@@ -226,7 +232,7 @@ function newWorker(){
  if(state.worker)state.worker.terminate();
  workerReady=false;workerAcknowledged=false;workerLastMessage=Date.now();
  // Unique module URL bypasses GitHub Pages/CDN and browser cached worker versions.
- state.worker=new Worker(new URL("./worker.js?irl=1.2.1",import.meta.url),{type:"module",name:"IRL-v1.2.1"});
+ state.worker=new Worker(new URL("./worker.js?irl=2.0.0",import.meta.url),{type:"module",name:"IRL-v2.0.0"});
  state.worker.onmessage=event=>{
    workerLastMessage=Date.now();
    handleWorkerMessage(event);
@@ -242,7 +248,7 @@ function setBusy(busy,job=null){
  $("auto-start").disabled=busy;$("auto-pause").disabled=!auto;$("auto-resume").disabled=true;$("auto-stop").disabled=!auto;
  $("auto-export").disabled=!state.autoBatch;
  state.workerJob=busy?job:null;
- showState(busy?(auto?"Lote de 1.000 empresas…":training?"Entrenando…":"Evaluando…"):"Listo");
+ showState(busy?(auto?"Lote de 10.000 empresas…":training?"Entrenando…":"Evaluando…"):"Listo");
 }
 function trainStart(){
  if(state.workerJob){notify("Ya existe un proceso activo.");return;}
@@ -257,41 +263,43 @@ function trainStart(){
 function startAutoBatch(){
  if(state.workerJob){notify("Hay otro experimento activo.");return;}
  if(typeof Worker==="undefined"){notify("Este navegador no admite Web Workers.");return;}
- const opts={mode:"auto",companyCount:1000,seed:Number($("auto-seed").value)||2026,
+ const opts={mode:"auto",companyCount:10000,seed:Number($("auto-seed").value)||2026,
    generations:Math.max(1,Math.min(300,Number($("auto-generations").value)||5)),
    days:Math.max(1,Math.min(365,Number($("auto-days").value)||60)),
    skuLimit:Math.max(1,Math.min(2000,Number($("auto-skus").value)||24)),
    population:8,scenarios:10,portfolioSample:6,portfolioPairs:18,catalogue:state.catalogue};
- state.autoBatch=null;state.autoProgress={stage:"start",step:0,total:1000};
+ state.autoBatch=null;state.autoProgress={stage:"start",step:0,total:10000};
  state.testRun=false;state.validation=null;
  newWorker();setBusy(true,"auto");renderAutoBatch();
  state.worker.postMessage({type:"auto",options:opts});
- notify("Las cuatro IA buscarán sus estrategias y evaluarán la ganadora en 1.000 empresas.");
+ notify("Las cuatro IA buscarán sus estrategias y evaluarán la ganadora en 10.000 empresas.");
 }
 function renderAutoBatch(){
  const p=state.autoProgress,d=state.autoBatch;
  $("auto-badge").textContent=state.workerJob==="auto"?"PROCESANDO":p?.stage==="failed"?"ERROR":d?"COMPLETADO":"LISTO";
- $("auto-export").disabled=!d;
+ $("auto-export").disabled=!d?.results;
+ $("auto-pdf").disabled=!d?.analysis;
  const labels={start:"Conectando con el motor",loading:"Motor conectado · preparando búsqueda",accepted:"Motor activado · iniciando búsqueda",failed:"Error del motor · reinicia la simulación",interrupted:"Simulación detenida",search:"Búsqueda autónoma de estrategias",
-   validating:"Torneo con 200 empresas de validación",selected:"Modelo ganador congelado",
-   train:"Barrido de las 600 empresas de entrenamiento",validation:"Barrido de las 200 empresas de validación",
-   test:"Prueba final en 200 empresas inéditas",done:"Evaluación de 1.000 empresas completada"};
+   validating:"Torneo con 2.000 empresas de validación",selected:"Modelo ganador congelado",
+   train:"Barrido de las 6.000 empresas de entrenamiento",validation:"Barrido de las 2.000 empresas de validación",
+   test:"Prueba final en 2.000 empresas inéditas",done:"Evaluación de 10.000 empresas completada"};
  const done=p?.stage==="done"||Boolean(d);
+ const total=d?.counts?.total||10000,train=Math.round(total*.6),val=Math.round(total*.2);
  let count=0;
  if(d)count=d.counts?.total||0;
  else if(p?.stage==="train")count=p.step||0;
- else if(p?.stage==="validation")count=600+(p.step||0);
- else if(p?.stage==="test")count=800+(p.step||0);
+ else if(p?.stage==="validation")count=train+(p.step||0);
+ else if(p?.stage==="test")count=train+val+(p.step||0);
  const phase=done?"Investigación terminada":labels[p?.stage]||"Sin iniciar";
- $("auto-count").textContent=num(count,0)+" / 1.000";
+ $("auto-count").textContent=num(count,0)+" / "+num(total,0);
  $("auto-phase").textContent=phase;
  const percent=done?100:p?.stage==="search"?Math.min(35,5+30*(p.method==="portfolio"?1:p.method==="bandit"?.75:p.method==="bayes"?.5:.25)):
- p?.stage==="validating"?35+20*(p.step||0)/200:
+ p?.stage==="validating"?35+20*(p.step||0)/val:
  p?.stage==="selected"?55:
- ["train","validation","test"].includes(p?.stage)?55+45*count/1000:0;
+ ["train","validation","test"].includes(p?.stage)?55+45*count/total:0;
  $("auto-progress").style.width=Math.max(0,Math.min(100,percent))+"%";
  $("auto-detail").textContent=d?
-   "Ganador: "+(d.selected||"none")+" · "+d.days+" días, máximo "+d.skuLimit+" SKU por empresa · 600 + 200 + 200 perfiles sintéticos.":
+   "Ganador: "+(d.selected||"none")+" · "+d.days+" días, máximo "+d.skuLimit+" SKU por empresa · 6.000 + 2.000 + 2.000 perfiles sintéticos.":
    p?.error?p.error:
    p?"IA: "+(p.method||"preparando")+" · "+(p.step||0)+" / "+(p.total||1000)+
      ". La búsqueda usa entrenamiento; la prueba no decide el ganador.":
@@ -301,6 +309,9 @@ function renderAutoBatch(){
  $("auto-winner").textContent=({evolution:"Evolutiva",bayes:"Bayes",bandit:"Bandit",portfolio:"Portafolio",none:"Sin monitoreo"}[d.selected]||d.selected);
  $("auto-test-gain").textContent=num(d.summary?.test?.metrics?.improvement?.mean||0,2)+"%";
  $("auto-evaluated").textContent=num(d.counts?.total||0,0);
+ $("auto-test-gain").textContent=num(d.analysis?.test?.weighted?.improvement??d.summary?.test?.metrics?.improvement?.mean??0,3)+"%";
+ $("auto-iri-reduction").textContent=num(-(d.analysis?.test?.weighted?.iriDelta||0),3)+" unidades/SKU-dia";
+ $("auto-confidence").textContent=num(d.analysis?.test?.intervals?.improvement?.low||0,3)+" a "+num(d.analysis?.test?.intervals?.improvement?.high||0,3)+"%";
  $("auto-rank").innerHTML=(d.rankedValidation||[]).map(v=>
    "<tr><td>"+safe(v.method)+"</td><td>"+num(v.score,3)+" %</td><td>"+v.companies+"</td></tr>").join("");
  $("auto-popular").innerHTML=(d.popular||[]).map((v,i)=>
@@ -308,9 +319,9 @@ function renderAutoBatch(){
 }
 function exportAutoBatch(){
  const d=state.autoBatch;
- if(!d){notify("Primero completa un lote de 1.000 empresas.");return;}
+ if(!d?.results){notify("Primero completa un lote o importa los resultados JSON.");return;}
  const rows=["train","validation","test"].flatMap(split=>d.results[split]?.rows||[]);
- downloadFile("IRL_lote_1000_empresas.csv",flattenCSV(rows),"text/csv;charset=utf-8");
+ downloadFile("IRL_lote_"+d.counts.total+"_empresas.csv",flattenCSV(rows),"text/csv;charset=utf-8");
  notify("Exportadas "+rows.length+" empresas, una fila por empresa.");
 }
 function handleWorkerMessage(ev){
@@ -320,7 +331,7 @@ function handleWorkerMessage(ev){
    if(m.version!==WORKER_VERSION||!m.capabilities?.includes("auto"))
      return workerFailure("Se ha cargado un motor antiguo sin soporte de lotes. Recarga con Ctrl+F5.");
    if(state.workerJob==="auto"){
-      state.autoProgress={stage:"loading",method:"motor conectado",step:0,total:1000};
+      state.autoProgress={stage:"loading",method:"motor conectado",step:0,total:10000};
       renderAutoBatch();
    }
    return;
@@ -329,7 +340,7 @@ function handleWorkerMessage(ev){
    workerAcknowledged=true;
    if(startupTimer!==null){clearTimeout(startupTimer);startupTimer=null;}
    if(state.workerJob==="auto"){
-      state.autoProgress={stage:"accepted",method:"motor activo",step:0,total:1000};
+      state.autoProgress={stage:"accepted",method:"motor activo",step:0,total:10000};
       renderAutoBatch();
    }
    return;
@@ -338,11 +349,12 @@ function handleWorkerMessage(ev){
    state.autoProgress=m;renderAutoBatch();
  }else if(m.type==="auto-complete"){
    clearWorkerMonitors();
-   if(m.result?.aborted){notify("El lote fue interrumpido antes de completar las 1.000 empresas.");}
+   if(m.result?.aborted){notify("El lote fue interrumpido antes de completar las 10.000 empresas.");}
    else{
      state.autoBatch=m.result;state.model=m.result.champion;state.testRun=true;
-     state.autoProgress={stage:"done",step:1000,total:1000,method:m.result.selected};
-     persist();notify("Lote de 1.000 empresas completado. Ganador: "+m.result.selected+".");
+     state.autoProgress={stage:"done",step:m.result.counts.total,total:m.result.counts.total,method:m.result.selected};
+     storeLargeBatch(m.result).catch(e=>console.warn("IndexedDB no disponible",e));
+     persist();notify("Lote de 10.000 empresas completado. Ganador: "+m.result.selected+".");
    }
    setBusy(false);renderAutoBatch();renderDashboard();renderReports();
  }else if(m.type==="progress"){
@@ -490,9 +502,9 @@ async function importProject(file){
  try{
   const data=JSON.parse(await file.text());
   if(data.version!=="1.0"||!Array.isArray(data.catalogue))throw Error("El proyecto no tiene el formato IRL v1.0.");
-  const keys=["catalogue","selectedCompany","selectedTech","imported","weights","model","trainOutput","autoBatch","sim","comparisons","validation","testRun","importResult"];
+  const keys=["catalogue","selectedCompany","selectedTech","imported","weights","model","trainOutput","autoBatch","technologyTrials","sim","comparisons","validation","testRun","importResult"];
   for(const k of keys)if(k in data)state[k]=data[k];
-  state.companies=[...baseCompanies,...(state.imported||[])];state.autoProgress=state.autoBatch?{stage:"done",step:1000,total:1000}:null;
+  state.companies=[...baseCompanies,...(state.imported||[])];state.autoProgress=state.autoBatch?{stage:"done",step:10000,total:10000}:null;
   state.selectedCompany=state.companies.find(c=>c.id===state.selectedCompany)?.id||"EV-0001";
   renderCompanyOptions();persist();go("dashboard");notify("Proyecto importado.");
  }catch(err){notify("Error importando proyecto: "+err.message);}
@@ -532,7 +544,7 @@ function listen(){
  $("auto-start").onclick=startAutoBatch;
  $("auto-pause").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"pause"});$("auto-pause").disabled=true;$("auto-resume").disabled=false;};
  $("auto-resume").onclick=()=>{if(state.workerJob!=="auto")return;state.worker.postMessage({type:"resume"});$("auto-pause").disabled=false;$("auto-resume").disabled=true;};
- $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;clearWorkerMonitors();state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 1.000 empresas.");};
+ $("auto-stop").onclick=()=>{if(state.workerJob!=="auto")return;clearWorkerMonitors();state.worker.terminate();state.autoProgress={...state.autoProgress,stage:"interrupted"};setBusy(false);renderAutoBatch();notify("Lote detenido. No se declara resultado final hasta completar 10.000 empresas.");};
  $("auto-export").onclick=exportAutoBatch;
  $("train-start").onclick=trainStart;
  $("train-pause").onclick=()=>{if(!state.worker)return;state.worker.postMessage({type:"pause"});$("train-pause").disabled=true;$("train-resume").disabled=false;};
