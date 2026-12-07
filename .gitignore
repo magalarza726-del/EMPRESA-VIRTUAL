@@ -1,0 +1,6 @@
+node_modules/
+coverage/
+.DS_Store
+training.json
+results.json
+*.log
