@@ -48,7 +48,7 @@
           <div><p class="kicker">SIMULACIÓN · OPTIMIZACIÓN · EVIDENCIA</p>
             <h1>El futuro del inventario<br><em>se aprende.</em></h1>
             <p class="lead">Un laboratorio experimental para investigar cómo elegir tecnologías de monitoreo cuando el inventario registrado no coincide con la realidad.</p>
-            <div class="action-row"><button class="button primary" data-go="simulator">Iniciar simulación <span>↗</span></button><button class="button outline" data-go="research">Lote autónomo · 1.000 empresas</button></div>
+            <div class="action-row"><button class="button primary" data-go="simulator">Iniciar simulación <span>↗</span></button><button class="button outline" data-go="research">Lote autónomo · 10.000 empresas</button></div>
           </div>
           <div class="hero-illustration" aria-hidden="true">
             <div class="hero-grid"></div><span class="hero-tiny">DIGITAL TWIN / 01</span>
@@ -60,7 +60,7 @@
           </div>
         </div>
         <div class="metric-grid">
-          <div class="metric-card"><p>Empresas virtuales</p><strong id="d-company-count">1.000</strong><span>Perfiles sintéticos reproducibles</span></div>
+          <div class="metric-card"><p>Empresas virtuales</p><strong id="d-company-count">10.000</strong><span>Perfiles sintéticos reproducibles</span></div>
           <div class="metric-card"><p>Configuraciones tecnológicas</p><strong id="d-tech-count">24</strong><span>Sensores, plataformas y corrección</span></div>
           <div class="metric-card"><p>Partición experimental</p><strong>60 / 20 / 20</strong><span>Entrenamiento · validación · prueba</span></div>
           <div class="metric-card"><p>Modelo disponible</p><strong id="d-model">Sin entrenar</strong><span>Fórmulas interpretables / Bayes / Bandit</span></div>
@@ -79,13 +79,13 @@
       </section>
 
       <section class="view" id="view-companies">
-        <div class="page-heading"><div><p class="kicker">01 / EMPRESAS</p><h1>Una población, <em>mil realidades.</em></h1><p class="lead compact">Perfiles empresariales generados de manera reproducible. Sus parámetros no son observaciones de mil compañías reales.</p></div></div>
-        <div class="metric-grid three"><div class="metric-card"><p>Entrenamiento</p><strong id="n-train">600</strong><span>60% · Ajuste de modelos</span></div><div class="metric-card"><p>Validación</p><strong id="n-validation">200</strong><span>20% · Selección de modelo</span></div><div class="metric-card"><p>Prueba</p><strong id="n-test">200</strong><span>20% · Evaluación final</span></div></div>
+        <div class="page-heading"><div><p class="kicker">01 / EMPRESAS</p><h1>Una población, <em>diez mil realidades.</em></h1><p class="lead compact">Perfiles empresariales generados de manera reproducible. Sus parámetros no son observaciones de mil compañías reales.</p></div></div>
+        <div class="metric-grid three"><div class="metric-card"><p>Entrenamiento</p><strong id="n-train">6.000</strong><span>60% · Ajuste de modelos</span></div><div class="metric-card"><p>Validación</p><strong id="n-validation">2.000</strong><span>20% · Selección de modelo</span></div><div class="metric-card"><p>Prueba</p><strong id="n-test">2.000</strong><span>20% · Evaluación final</span></div></div>
         <div class="two-up unequal">
           <div class="panel"><div class="panel-head"><div><p class="kicker">CATÁLOGO DE PERFILES</p><h2>Empresas disponibles</h2></div><span class="panel-index">DATASET / 01</span></div>
             <div class="filters"><input id="company-search" placeholder="Buscar empresa o sector…" aria-label="Buscar empresas"><select id="company-scale"><option value="">Todos los tamaños</option><option>Pequeña</option><option>Mediana</option><option>Grande</option></select></div>
             <div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Sector</th><th>Tamaño</th><th>Presupuesto</th><th>Conjunto</th></tr></thead><tbody id="company-table"></tbody></table></div>
-            <p class="fine" id="company-count-label">Mostrando las primeras 40 empresas.</p>
+            <p class="fine" id="company-count-label">Mostrando las primeras empresas.</p><p class="fine" id="calibration-desc">Muestreo estratificado Census 2022 con pesos poblacionales; parámetros operativos individuales simulados.</p>
           </div>
           <div class="panel"><p class="kicker">FICHA SELECCIONADA</p><div id="company-detail"></div></div>
         </div>
@@ -102,6 +102,14 @@
         <div class="filters tech-filters"><input id="tech-search" placeholder="Filtrar tecnologías…" aria-label="Buscar tecnologías"><select id="tech-family"><option value="">Todas las familias</option><option value="audit">Auditorías</option><option value="identification">Identificación</option><option value="vision">Visión</option><option value="robot">Robots</option><option value="geometry">Geometría</option><option value="weighing">Pesaje</option><option value="bulk">Granel</option><option value="location">Localización</option><option value="process">Procesos</option></select></div>
         <div id="selected-tech-label" class="selection-summary">No se han elegido tecnologías para la simulación personalizada.</div>
         <div class="tech-grid" id="tech-grid"></div>
+        <div class="panel"><div class="panel-head"><div><p class="kicker">AUDITORÍA DE PARÁMETROS</p><h2>¿Qué está validado y qué no?</h2></div></div>
+          <p class="fine">Se distinguen fichas de capacidad física, evidencia numérica y supuestos. La exactitud de lectura de etiquetas no equivale a exactitud de conteo.</p>
+          <div id="tech-evidence-panel" class="notice note"></div>
+          <div class="action-row"><label class="button outline file-trigger">Importar observaciones reales de auditoría CSV<input id="tech-trials-import" type="file" accept=".csv,text/csv" hidden></label>
+          <button id="tech-trials-template" class="button outline">↧ Plantilla de ensayo</button>
+          <button id="tech-evidence-export" class="button outline">↧ Auditoría de parámetros</button></div>
+          <div id="tech-trials-result" class="fine">Sin ensayos de campo importados; los parámetros numéricos continúan siendo escenarios.</div>
+        </div>
       </section>
 
       <section class="view" id="view-simulator">
@@ -132,12 +140,12 @@
         <div class="panel auto-lab">
           <div class="panel-head">
             <div><p class="kicker">MODO PRINCIPAL · LOTE DE INVESTIGACIÓN</p>
-              <h2>Búsqueda autónoma: 1.000 empresas</h2>
-              <p class="fine">Las IA exploran estrategias y combinaciones sin que tengas que elegir una tecnología. Después se evalúa la ganadora en las 1.000 empresas (600/200/200).</p>
+              <h2>Búsqueda autónoma: 10.000 empresas</h2>
+              <p class="fine">Las IA exploran estrategias y combinaciones sin que tengas que elegir una tecnología. Después se evalúa la ganadora en las 10.000 empresas (6000/2000/2000).</p>
             </div>
             <span id="auto-badge" class="chip">LISTO</span>
           </div>
-          <div class="batch-distribution"><span>600 · Entrenamiento</span><span>200 · Validación</span><span>200 · Prueba reservada</span></div>
+          <div class="batch-distribution"><span>6.000 · Entrenamiento</span><span>2.000 · Validación</span><span>2.000 · Prueba reservada</span></div>
           <div class="field-grid batch-fields">
             <label>Generaciones de búsqueda<input id="auto-generations" type="number" min="1" max="300" value="5"></label>
             <label>Duración por empresa (días)<input id="auto-days" type="number" min="1" max="365" value="60"></label>
@@ -149,10 +157,11 @@
             <button id="auto-pause" class="button outline" disabled>Pausar</button>
             <button id="auto-resume" class="button outline" disabled>Reanudar</button>
             <button id="auto-stop" class="button ghost" disabled>Detener</button>
-            <button id="auto-export" class="button outline" disabled>↧ Descargar 1.000 resultados CSV</button>
+            <button id="auto-export" class="button outline" disabled>↧ Descargar 10.000 resultados CSV</button>
+            <button id="auto-pdf" class="button outline" disabled>↧ Reporte científico PDF</button>
           </div>
           <div class="batch-status">
-            <div class="batch-numbers"><strong id="auto-count">0 / 1.000</strong><span id="auto-phase">Sin iniciar · cada IA buscará sus propias tecnologías</span></div>
+            <div class="batch-numbers"><strong id="auto-count">0 / 10.000</strong><span id="auto-phase">Sin iniciar · cada IA buscará sus propias tecnologías</span></div>
             <div class="progress-track"><div id="auto-progress" class="progress-fill"></div></div>
             <p id="auto-detail" class="fine">El conjunto de prueba se mantiene reservado hasta congelar la estrategia ganadora. El entrenamiento funciona mientras esta pestaña permanezca abierta.</p>
           </div>
@@ -160,14 +169,16 @@
             <div class="metric-grid three">
               <div class="metric-card"><p>IA ganadora</p><strong id="auto-winner">—</strong><span>Elegida por las 200 empresas de validación</span></div>
               <div class="metric-card"><p>Mejora media · prueba</p><strong id="auto-test-gain">—</strong><span>Comparada con no monitorear</span></div>
-              <div class="metric-card"><p>Empresas realmente evaluadas</p><strong id="auto-evaluated">—</strong><span>Informes individuales, sin duplicar firmas</span></div>
+              <div class="metric-card"><p>Empresas realmente evaluadas</p><strong id="auto-evaluated">—</strong><span>Una fila por perfil</span></div>
+              <div class="metric-card"><p>Reducción de IRI en prueba</p><strong id="auto-iri-reduction">—</strong><span>Respecto a no monitorear</span></div>
+              <div class="metric-card"><p>IC 95 % de mejora</p><strong id="auto-confidence">—</strong><span>Bootstrap estratificado, datos sintéticos</span></div>
             </div>
             <div class="two-up">
               <div><h3>Comparación de IA en validación</h3><div class="table-wrap"><table><thead><tr><th>Modelo</th><th>Mejora promedio</th><th>Empresas</th></tr></thead><tbody id="auto-rank"></tbody></table></div></div>
               <div><h3>Configuraciones elegidas por la IA ganadora</h3><div id="auto-popular" class="rank-list"></div></div>
             </div>
           </div>
-          <div class="notice note">Las 1.000 empresas son perfiles <strong>sintéticos</strong>. La IA busca dentro de nuestro simulador; no se afirma que haya encontrado un óptimo industrial universal. El límite de SKU por empresa controla el costo computacional.</div>
+          <div class="notice note">Las 10.000 empresas son perfiles <strong>sintéticos</strong>. La IA busca dentro de nuestro simulador; no se afirma que haya encontrado un óptimo industrial universal. El límite de SKU por empresa controla el costo computacional.</div>
         </div>
         <div class="two-up unequal">
           <div class="panel"><div class="panel-head"><div><p class="kicker">PARÁMETROS</p><h2>Configurar entrenamiento</h2></div></div>
@@ -208,7 +219,7 @@
       <section class="view" id="view-validation">
         <div class="page-heading"><div><p class="kicker">06 / EVALUACIÓN CIENTÍFICA</p><h1>¿Aprendió de verdad, <em>o memorizó?</em></h1><p class="lead compact">Separación reproducible de empresas, comparación con políticas base e intervalos de incertidumbre.</p></div></div>
         <div class="panel"><div class="panel-head"><div><p class="kicker">MÉTODO</p><h2>Evaluación sin fuga de datos</h2></div></div>
-          <div class="split-bar"><span style="width:60%">600 · Entrenamiento</span><span style="width:20%">200 · Validación</span><span style="width:20%">200 · Prueba</span></div>
+          <div class="split-bar"><span style="width:60%">6.000 · Entrenamiento</span><span style="width:20%">2.000 · Validación</span><span style="width:20%">2.000 · Prueba</span></div>
           <p class="fine">Los 1.000 perfiles son sintéticos. La validación selecciona el modelo; la prueba final debe ejecutarse después de congelarlo. Las métricas resultantes reflejan el simulador, no validación industrial.</p>
           <div class="field-grid">
             <label>Conjunto<select id="validation-split"><option value="validation">Validación · 200 empresas</option><option value="test">Prueba final · 200 empresas</option></select></label>
@@ -228,13 +239,14 @@
           <div class="panel"><p class="kicker">EXPORTAR</p><h2>Archivos del experimento</h2><div class="export-list">
             <button id="export-json"><span><strong>Proyecto completo JSON</strong><small>Empresa, tecnologías, fórmulas, semillas y resultados</small></span><span>↧</span></button>
             <button id="export-csv"><span><strong>Serie temporal CSV</strong><small>Inventario físico, ERP, IRI y demanda</small></span><span>↧</span></button>
-            <button id="export-batch"><span><strong>Lote completo de 1.000 empresas CSV</strong><small>IA ganadora, presupuesto, tecnologías y resultados por empresa</small></span><span>↧</span></button>
+            <button id="export-pdf"><span><strong>Reporte científico PDF</strong><small>Metodología, incertidumbre, IRI, estrategias y fuentes</small></span><span>↧</span></button>
+            <button id="export-batch"><span><strong>Lote completo de 10.000 empresas CSV</strong><small>IA ganadora, presupuesto, tecnologías y resultados por empresa</small></span><span>↧</span></button>
             <button id="export-validation"><span><strong>Evaluación por empresa CSV</strong><small>Métricas comparativas del conjunto evaluado</small></span><span>↧</span></button>
             <button id="export-md"><span><strong>Reporte científico Markdown</strong><small>Resultados, contexto y limitaciones</small></span><span>↧</span></button>
           </div></div>
           <div class="panel"><p class="kicker">ALMACENAMIENTO LOCAL</p><h2>Sesión y reproducibilidad</h2><p class="fine">Los resultados se guardan en el navegador cuando hay almacenamiento disponible. Si cambias de dispositivo, exporta el archivo JSON para conservar el proyecto.</p>
             <div class="action-row"><label class="button outline file-trigger">Importar proyecto JSON<input id="import-project" type="file" accept=".json,application/json" hidden></label><button id="reset-project" class="button ghost danger-text">Restablecer sesión</button></div>
-            <div class="notice note"><strong>Alcance del modelo.</strong> No se han incorporado 1.000 históricos reales ni precios comerciales verificados de sensores. Los indicadores de costo y las tasas de IRI son parámetros editables de simulación.</div>
+            <div class="notice note"><strong>Alcance del modelo.</strong> Los 10.000 perfiles sintéticos tienen una calibración agregada por tamaño de empresa del Census SUSB 2022, no 10.000 históricos reales. No se han verificado cotizaciones ni tasas universales de sensores. Los indicadores de costo y las tasas de IRI son parámetros editables de simulación.</div>
           </div>
         </div>
         <div class="panel"><p class="kicker">METODOLOGÍA</p><h2>Documentación y referencias</h2><div class="action-row"><a class="button outline" target="_blank" rel="noopener noreferrer" href="./docs/METHODOLOGY.md">Archivo metodológico ↗</a><a class="button outline" href="https://github.com/magalarza726-del/EMPRESA-VIRTUAL" target="_blank" rel="noopener noreferrer">Código abierto ↗</a></div></div>
@@ -262,6 +274,6 @@
   </form>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./src/app.js?irl=1.2.1"></script>
+<script type="module" src="./src/app.js?irl=2.0.0"></script>
 </body>
 </html>
