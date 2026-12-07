@@ -1,6 +1,9 @@
 // Full-cohort autonomous experiment: all 1000 synthetic companies are evaluated.
 // 600 train / 200 validation / 200 frozen test. The test set cannot select an algorithm.
 import {generateCompanies,hashInt,random,simulate} from "./engine.js";
+import {generateCalibratedCompanies,sourceCoverageSummary} from "./calibration.js";
+import {summarizeExperiment} from "./statistics.js";
+import {technologyEvidenceAudit} from "./evidence.js";
 import {makeCatalogue,technologyBudgetCost} from "./catalog.js";
 import {trainEvolution,trainBayes,trainBandit,pickForModel,banditContext,reward,summarize} from "./trainer.js";
 
@@ -64,12 +67,18 @@ function metricsRows(rows){
 function compareResult(base,result,company,techIds,method){
  return {
   company:company.id,sector:company.sector,scale:company.scale,split:company.split,method,
-  technologyIds:techIds.join("+")||"none",
-  improvement:reward(result,base),profit:result.profit,
-  baselineProfit:base.profit,iriMAE:result.iriMAE,
-  serviceLevel:result.serviceLevel,coveredFraction:result.coveredFraction,
+  populationWeight:company.populationWeight||1,calibrationSource:company.source||"synthetic",
+  budget:company.budget,skuInCompany:company.skuCount,skuSimulated:result.skuCount,days:result.days,seed:result.seed,
+  technologyIds:techIds.join("+")||"none",technologiesInstalled:result.technologyIds.length,
+  improvement:reward(result,base),profitDelta:result.profit-base.profit,
+  profit:result.profit,baselineProfit:base.profit,
+  iriMAE:result.iriMAE,baselineIriMAE:base.iriMAE,iriDelta:result.iriMAE-base.iriMAE,
+  iriReductionFraction:base.iriMAE>0?(base.iriMAE-result.iriMAE)/base.iriMAE:null,
+  serviceLevel:result.serviceLevel,baselineServiceLevel:base.serviceLevel,
+  serviceDelta:result.serviceLevel-base.serviceLevel,
+  coveredFraction:result.coveredFraction,
   spend:result.cost.monitoring+result.cost.correction,
-  technologiesInstalled:result.technologyIds.length
+  cashFlow:result.cashFlow,baselineCashFlow:base.cashFlow
  };
 }
 // Every company is evaluated in each of the three disjoint cohorts. No external stats are invented.
@@ -98,7 +107,7 @@ const companySample=(group,count,seed)=>{
  return copy.slice(0,Math.min(group.length,count));
 };
 export async function trainPortfolio(options={},progress=()=>{},control=()=>true){
- const companies=options.companies||generateCompanies(1000,options.seed||2026);
+ const companies=options.companies||generateCalibratedCompanies(options.companyCount||10000,options.seed||2026);
  const catalogue=options.catalogue||makeCatalogue(),seed=options.seed||2026;
  const cohorts=batchCohorts(companies),groups=new Map();
  for(const c of cohorts.train){
@@ -145,11 +154,13 @@ export async function trainPortfolio(options={},progress=()=>{},control=()=>true
   explanation:"Search over feasible individual technologies and hybrid portfolios on training companies only."};
 }
 export async function runAutoBatch(options={},progress=()=>{},control=()=>true){
- const seed=options.seed??2026,companies=options.companies||generateCompanies(1000,seed);
+ const seed=options.seed??2026,companies=options.companies||
+   generateCalibratedCompanies(options.companyCount||10000,seed);
  const catalogue=options.catalogue||makeCatalogue();
  const groups=batchCohorts(companies);
- if(groups.train.length!==600||groups.validation.length!==200||groups.test.length!==200||companies.length!==1000)
-  throw Error("El modo lote científico exige exactamente 1000 perfiles: 600 entrenamiento / 200 validación / 200 prueba.");
+ const nCompanies=companies.length,expected={train:nCompanies*.6,validation:nCompanies*.2,test:nCompanies*.2};
+ if(![1000,10000].includes(nCompanies)||Object.keys(expected).some(k=>groups[k].length!==expected[k]))
+  throw Error("Modo lote: usar 1000 o 10000 empresas y particion 60/20/20 exacta.");
  const opts={
    companies,catalogue,seed,
    days:Math.max(1,Math.min(365,Math.floor(options.days||60))),
@@ -162,7 +173,7 @@ export async function runAutoBatch(options={},progress=()=>{},control=()=>true){
  };
  const models={},discovery={},results={};
  const workerControl=async()=>Boolean(await control());
- progress({type:"auto-progress",stage:"start",step:0,total:1000,companyCount:1000});
+ progress({type:"auto-progress",stage:"start",step:0,total:nCompanies,companyCount:nCompanies});
  for(const [name,trainer] of [["evolution",trainEvolution],["bayes",trainBayes],["bandit",trainBandit],["portfolio",trainPortfolio]]){
   if(!(await workerControl()))return {aborted:true,stage:"search",discovery};
   progress({type:"auto-progress",stage:"search",method:name,step:0,total:1});
@@ -182,18 +193,20 @@ export async function runAutoBatch(options={},progress=()=>{},control=()=>true){
  // Entire 200-company validation cohort ranks the methods. Test remains sealed.
  for(const name of AUTO_MODELS){
   if(!(await workerControl()))return {aborted:true,stage:"validating"};
-  progress({type:"auto-progress",stage:"validating",method:name,step:0,total:200});
+  progress({type:"auto-progress",stage:"validating",method:name,step:0,total:groups.validation.length});
   const r=await cohortEvaluation(groups.validation,models[name],opts,cache,"validating",progress,workerControl);
   if(r.aborted)return {aborted:true,stage:"validating"};
   validations.push({method:name,score:r.summary.metrics.improvement.mean,
+    weightedScore:summarizeExperiment(r.rows,seed).weighted.improvement,
     iri:r.summary.metrics.iriMAE.mean,service:r.summary.metrics.serviceLevel.mean,
-    companies:200});
+    companies:groups.validation.length});
  }
- validations.push({method:"none",score:0,iri:null,service:null,companies:200});
- validations.sort((a,b)=>b.score-a.score);
+ validations.push({method:"none",score:0,weightedScore:0,iri:null,service:null,companies:groups.validation.length});
+ // Since this cohort deliberately oversamples large firms, select by public size-weighted results.
+ validations.sort((a,b)=>b.weightedScore-a.weightedScore);
  const selected=validations[0].method;
  const champion=selected==="none"?{mode:"none"}:models[selected];
- progress({type:"auto-progress",stage:"selected",method:selected,step:0,total:1000});
+ progress({type:"auto-progress",stage:"selected",method:selected,step:0,total:nCompanies});
  // Frozen selection: evaluate exactly all 600 + 200 + 200 companies.
  for(const split of ["train","validation","test"]){
   const r=await cohortEvaluation(groups[split],champion,opts,cache,split,progress,workerControl);
@@ -205,14 +218,22 @@ export async function runAutoBatch(options={},progress=()=>{},control=()=>true){
  for(const row of allRows)tally.set(row.technologyIds,(tally.get(row.technologyIds)||0)+1);
  const popular=[...tally].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([technologies,count])=>({technologies,count}));
  const complete={
-  version:"1.2.0",seed,days:opts.days,skuLimit:opts.skuLimit,
-  companyCount:1000,cohorts:{train:600,validation:200,test:200},
+  version:"2.0.0",seed,days:opts.days,skuLimit:opts.skuLimit,
+  companyCount:nCompanies,cohorts:expected,
+  calibration:sourceCoverageSummary(companies),
+  technologyEvidence:technologyEvidenceAudit(catalogue),
   selected,champion,rankedValidation:validations,models,
   discovery,results,
   summary:{total:metricsRows(allRows),train:results.train.summary,validation:results.validation.summary,test:results.test.summary},
+  analysis:{
+    total:summarizeExperiment(allRows,seed),
+    train:summarizeExperiment(results.train.rows,seed+1),
+    validation:summarizeExperiment(results.validation.rows,seed+2),
+    test:summarizeExperiment(results.test.rows,seed+3)
+  },
   popular,counts:{train:results.train.rows.length,validation:results.validation.rows.length,test:results.test.rows.length,total:allRows.length},
-  disclosure:"1000 synthetic companies evaluated. AI algorithms selected by full validation cohort; 200 test companies held out until after winner selection. All sensor cost/accuracy values remain illustrative. SKU/day limits apply."
+  disclosure:nCompanies+" synthetic firms evaluated. Size strata anchored in 2022 Census SUSB aggregate counts; individual SKU, IRI, demand and technology numbers are NOT real observations. Test was held out until after selection. SKU/day limits apply."
  };
- progress({type:"auto-progress",stage:"done",method:selected,step:1000,total:1000});
+ progress({type:"auto-progress",stage:"done",method:selected,step:nCompanies,total:nCompanies});
  return complete;
 }
