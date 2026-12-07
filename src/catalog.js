@@ -31,7 +31,7 @@ export function makeCatalogue(){
   return TECH_SEED.map(function(r){
     return {id:r[0],name:r[1],family:r[2],sensor:r[3],platform:r[4],granularity:r[5],correction:r[6],
       frequencyDays:r[7],accuracy:r[8],latencyDays:r[9],coverage:r[10],
-      capex:r[11],dailyCost:r[12],scanCost:r[13],tagCost:r[14]};
+      capex:r[11],dailyCost:r[12],scanCost:r[13],tagCost:r[14],prevention:r[0]==="picklight"?0.65:r[0]==="forklift"?0.24:r[0]==="barcode_gate"?0.17:0};
   });
 }
 export function eligible(tech,product){

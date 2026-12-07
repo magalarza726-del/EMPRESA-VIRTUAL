@@ -49,3 +49,13 @@ Kök & Shang (2007), Inspection and Replenishment Policies for Systems with Inve
 Salehi Shahrabi (2023), A quantitative analysis of inaccuracy inventory reducing in multi-period mode: Comparison between RFID and inventory counting.
 
 These academic sources motivate research questions. They are NOT the source of our illustrative parameters.
+
+
+## Model corrections — v1.1 (December 2026)
+
+- Economic profit deducts cost of goods sold (COGS), not every procurement outflow. Purchases remain a separately reported cash-flow item; this avoids treating unsold purchases as consumed expenses or initial stock as free sales. The end-of-period inventory is reported as an asset, not extra profit.
+- Stochastic demand, receipt registration, returns, shrinkage, and lead-time random draws have independent deterministic streams per SKU, reducing artificial differences between policy simulations.
+- Monitoring coverage is now **persistent per technology and SKU** to represent structural blind spots, not an independent new random chance every day. This avoids unrealistically reaching 100% of the warehouse with limited-coverage sensors.
+- Zero-day latency applies at the end of the same simulated day. Later observations supersede older pending corrections, with stale corrections discarded.
+- Case and pallet observations preserve unknown partial-pack quantities from the record rather than converting all quantities to a multiple of pack size. This remains a simplification and can preserve residual IRI.
+- Specified technologies can reduce transaction errors through an illustrative preventive efficiency (currently pick-to-light, equipped forklift, and barcode gate). These assumptions are editable in code and are **not empirically calibrated**. Location-only systems without prevention or reconciliation are still a tracking reference, not equivalent to a physical count.

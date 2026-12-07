@@ -1,4 +1,4 @@
-import {eligible,GRANULARITY,mixWithinBudget,makeCatalogue} from "./catalog.js";
+import {eligible,mixWithinBudget,makeCatalogue} from "./catalog.js";
 
 export function hashInt(input){let h=2166136261>>>0;for(let i=0;i<String(input).length;i++){h^=String(input).charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 export function random(seed){let a=(seed>>>0);return function(){a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
@@ -52,16 +52,21 @@ export function simulate(options={}){
  const skuLimit=Math.max(1,Math.min(2000,Math.floor(options.skuLimit||64)));
  const skuCount=Math.min(company.skuCount,skuLimit);
  const seed=(options.seed??42)>>>0;
- const r=random(hashInt(company.id+"-"+seed));
+ // Independent event streams give matched demand shocks across competing policies.
  const mr=random(hashInt(company.id+"-"+seed+"-observations"));
  const catalogue=options.catalogue||makeCatalogue();
  const ids=options.technologyIds||[];
  const technologies=options.budgetConstrained===false?ids.map(id=>catalogue.find(x=>x.id===id)).filter(Boolean):mixWithinBudget(ids,catalogue,company,options.budget??company.budget,days);
- const products=Array.from({length:skuCount},(_,i)=>previewProduct(company,i));
- const cost={procurement:0,holding:0,shortage:0,monitoring:0,correction:0,shrink:0};
+ const products=Array.from({length:skuCount},(_,i)=>({...previewProduct(company,i),lastAppliedObservation:-1}));
+ const streams=Array.from({length:skuCount},(_,i)=>Object.fromEntries(
+   ["demand","receipts","error","shrink","returns","lead"].map(kind=>[kind,random(hashInt(company.id+"|"+seed+"|"+i+"|"+kind))])));
+ // Coverage is structural: inaccessible locations stay inaccessible until hardware changes.
+ const coverageMasks=new Map(technologies.map(t=>[t.id,products.map((s,i)=>
+   eligible(t,s)&&random(hashInt(company.id+"|"+seed+"|"+t.id+"|coverage|"+i))()<t.coverage)]));
+ const cost={procurement:0,goodsSold:0,holding:0,shortage:0,monitoring:0,correction:0,shrink:0};
  const events=[];const history=[];const pending=[];
  const metrics={unitsDemanded:0,unitsSold:0,unitsLost:0,observations:0,successfulReadings:0,
-   appliedCorrections:0,potentialChecks:0,iriAbs:0,iriBias:0,stockoutSkuDays:0,coveredUnique:0};
+   appliedCorrections:0,staleCorrectionsDiscarded:0,potentialChecks:0,iriAbs:0,iriBias:0,stockoutSkuDays:0,coveredUnique:0};
  let revenue=0,quantityPurchased=0,unitsReturned=0;
  const uniqueCovered=new Set();const snapshotEvery=Math.max(1,Math.ceil(days/100));
  // Capex is amortized to the experiment horizon, representing an annualized operational charge.
@@ -73,51 +78,56 @@ export function simulate(options={}){
    for(let j=pending.length-1;j>=0;j--){
      const p=pending[j];if(p.due>day)continue;
      const product=products[p.i];if(product){
-       const old=product.record;product.record=Math.max(0,Math.round(product.record+p.delta));
-       if(old!==product.record)metrics.appliedCorrections++;
+       // Do not allow a late, older observation to reverse a newer correction.
        cost.correction+=p.fee;
+       if(p.observedAt<product.lastAppliedObservation){metrics.staleCorrectionsDiscarded++;pending.splice(j,1);continue;}
+       const old=product.record;product.record=Math.max(0,Math.round(product.record+p.delta));
+       product.lastAppliedObservation=p.observedAt;
+       if(old!==product.record)metrics.appliedCorrections++;
      }pending.splice(j,1);
    }
    let dayTrue=0,dayRecorded=0,dayDemand=0,daySold=0,dayGap=0,dayIri=0;
    const weekday=day%7;const season=1+0.12*Math.sin(2*Math.PI*day/30);
    for(let i=0;i<products.length;i++){
-     const s=products[i];
+     const s=products[i],rr=streams[i];
+     const prevention=technologies.reduce((sum,t)=>sum+(coverageMasks.get(t.id)?.[i]?(t.prevention||0):0),0);
+     const effectiveErrorRate=company.errorRate*(1-Math.min(0.9,prevention));
      for(let k=s.pipeline.length-1;k>=0;k--)if(s.pipeline[k].due<=day){
        const q=s.pipeline[k].qty;s.stock+=q;s.onOrder-=q;
        // Receipt transactions can also be miscoded.
-       const miss=r()<company.errorRate*0.7;
-       s.record+=miss?Math.round(q*(0.7+r()*0.25)):q;
+       const miss=rr.receipts()<effectiveErrorRate*0.7;
+       s.record+=miss?Math.round(q*(0.7+rr.receipts()*0.25)):q;
        s.pipeline.splice(k,1);
      }
-     let mean=s.demand*season*(weekday>=5?1.1:1)*(1+gaussian(r)*company.volatility*0.25);
-     const demand=poisson(r,Math.max(0,mean));
+     let mean=s.demand*season*(weekday>=5?1.1:1)*(1+gaussian(rr.demand)*company.volatility*0.25);
+     const demand=poisson(rr.demand,Math.max(0,mean));
      const sold=Math.min(s.stock,demand),missing=demand-sold;
      s.stock-=sold;
-     if(r()<company.errorRate){s.record-=Math.round(sold*(r()<0.75?0.0:1.7));}
+     if(rr.error()<effectiveErrorRate){s.record-=Math.round(sold*(rr.error()<0.75?0.0:1.7));}
      else s.record-=sold;
      // Physical shrinkage is not simultaneously recorded in ERP.
-     if(s.stock>0&&r()<company.shrinkRate){const loss=Math.min(s.stock,1+Math.floor(r()*3));s.stock-=loss;metrics.unitsLost+=loss;cost.shrink+=loss*s.cost;}
-     if(r()<0.012&&s.stock>0){const returned=1;s.stock+=returned;unitsReturned+=returned;if(r()>company.errorRate)s.record+=returned;}
+     if(s.stock>0&&rr.shrink()<company.shrinkRate){const loss=Math.min(s.stock,1+Math.floor(rr.shrink()*3));s.stock-=loss;metrics.unitsLost+=loss;cost.shrink+=loss*s.cost;}
+     if(rr.returns()<0.012&&s.stock>0){const returned=1;s.stock+=returned;unitsReturned+=returned;if(rr.returns()>effectiveErrorRate)s.record+=returned;}
      s.record=Math.max(0,s.record);
      const proj=s.record+s.onOrder;
      if(proj<=s.reorder){
        const qty=Math.max(0,Math.round(s.target-proj));
-       if(qty){s.pipeline.push({qty,due:day+company.leadTimeDays+Math.floor(r()*3)+1});s.onOrder+=qty;quantityPurchased+=qty;cost.procurement+=qty*s.cost;}
+       if(qty){s.pipeline.push({qty,due:day+company.leadTimeDays+Math.floor(rr.lead()*3)+1});s.onOrder+=qty;quantityPurchased+=qty;cost.procurement+=qty*s.cost;}
      }
      metrics.unitsDemanded+=demand;metrics.unitsSold+=sold;revenue+=sold*s.price;
+     cost.goodsSold+=sold*s.cost;
      cost.shortage+=missing*(0.12*s.price+1.4);
      cost.holding+=s.stock*s.cost*0.00038;
      if(missing>0)metrics.stockoutSkuDays++;
-     dayTrue+=s.stock;dayRecorded+=s.record;dayDemand+=demand;daySold+=sold;dayGap+=missing;dayIri+=Math.abs(s.record-s.stock);
-     metrics.iriAbs+=Math.abs(s.record-s.stock);metrics.iriBias+=s.record-s.stock;
+     dayTrue+=s.stock;dayDemand+=demand;daySold+=sold;dayGap+=missing;
    }
    // Each observation samples available SKUs; the agent never sees 'stock' here.
    for(const t of technologies){
-     if(t.id==="none"||!t.correction&&t.family==="control"||t.frequencyDays>days)continue;
+     if(t.id==="none"||t.family==="control")continue;
      if(day%Math.max(1,Math.round(t.frequencyDays))!==0)continue;
      for(let i=0;i<products.length;i++){
        const s=products[i];
-       if(!eligible(t,s)||mr()>t.coverage)continue;
+       if(!coverageMasks.get(t.id)?.[i])continue;
        metrics.observations++;metrics.potentialChecks++;
        uniqueCovered.add(i);
        cost.monitoring+=t.scanCost;
@@ -126,16 +136,34 @@ export function simulate(options={}){
        const grain=t.granularity==="pallet"?96:t.granularity==="case"?12:1;
        let observation=s.stock;
        if(!readOk)observation+=Math.round(gaussian(mr)*Math.max(2,s.stock*0.16));
-       if(grain>1){observation=Math.round(observation/grain)*grain;}
+       if(grain>1){
+         // A pallet/case reader does not know how many loose pieces remain in a pack.
+         // Preserve the ERP's unresolved partial-pack remainder instead of rounding stock to zero.
+         observation=Math.floor(observation/grain)*grain+(s.record%grain);
+       }
        observation=Math.max(0,observation);
        if(t.correction==="none")continue;
        const delay=Math.max(0,Math.round(t.latencyDays))+(t.correction==="drone"?1:0);
        // Delta based on the record at sample time preserves known later transactions.
        const delta=observation-s.record;
        const fee=t.correction==="manual"?company.laborCost/35:t.correction==="drone"?0.08:0.012;
-       pending.push({i,due:day+delay+1,delta,fee});
+       if(delay===0){
+         const before=s.record;s.record=Math.max(0,Math.round(s.record+delta));
+         s.lastAppliedObservation=day;
+         if(s.record!==before)metrics.appliedCorrections++;
+         cost.correction+=fee;
+       }else pending.push({i,due:day+delay,delta,fee,observedAt:day});
      }
    }
+   // Evaluate IRI AFTER immediate corrections, at the close of the simulated day.
+   dayRecorded=0;dayIri=0;
+   for(const s of products){
+     dayRecorded+=s.record;
+     const difference=s.record-s.stock;
+     dayIri+=Math.abs(difference);
+     metrics.iriBias+=difference;
+   }
+   metrics.iriAbs+=dayIri;
    if(day%snapshotEvery===0||day===days-1){
      history.push({day:day+1,physical:dayTrue,recorded:dayRecorded,iri:dayIri,demand:dayDemand,sold:daySold,unmet:dayGap});
    }
@@ -144,17 +172,19 @@ export function simulate(options={}){
    }
  }
  metrics.coveredUnique=uniqueCovered.size;
- const totalCost=Object.values(cost).reduce((a,b)=>a+b,0);
+ // Purchases are working-capital cash outflows, not a second expense in addition to COGS.
+ const totalCost=cost.goodsSold+cost.holding+cost.shortage+cost.monitoring+cost.correction+cost.shrink;
  const profit=revenue-totalCost;
+ const cashFlow=revenue-(cost.procurement+cost.holding+cost.shortage+cost.monitoring+cost.correction+cost.shrink);
  const trueLast=products.reduce((x,s)=>x+s.stock,0);
  const recordedLast=products.reduce((x,s)=>x+s.record,0);
  const n=days*skuCount;
  return {companyId:company.id,companyName:company.name,days,skuCount,seed,
    technologyIds:technologies.map(t=>t.id),budget:options.budget??company.budget,
-   revenue:round2(revenue),profit:round2(profit),cost:Object.fromEntries(Object.entries(cost).map(([k,v])=>[k,round2(v)])),
+   revenue:round2(revenue),profit:round2(profit),cashFlow:round2(cashFlow),cost:Object.fromEntries(Object.entries(cost).map(([k,v])=>[k,round2(v)])),
    totalCost:round2(totalCost),serviceLevel:metrics.unitsDemanded?metrics.unitsSold/metrics.unitsDemanded:1,
    iriMAE:metrics.iriAbs/n,iriBias:metrics.iriBias/n,absoluteDiscrepancy:Math.abs(trueLast-recordedLast),
-   physicalEnd:trueLast,recordedEnd:recordedLast,coveredFraction:uniqueCovered.size/skuCount,
+   physicalEnd:trueLast,recordedEnd:recordedLast,endingInventoryValue:round2(products.reduce((v,s)=>v+s.stock*s.cost,0)),coveredFraction:uniqueCovered.size/skuCount,
    detectionAccuracy:metrics.observations?metrics.successfulReadings/metrics.observations:null,
    metrics:{...metrics,quantityPurchased,unitsReturned},history,events,
    observedProducts:options.includeProducts?products.map(s=>({sku:s.id,physical:s.stock,recorded:s.record,price:s.price,bulk:s.bulk})):undefined,

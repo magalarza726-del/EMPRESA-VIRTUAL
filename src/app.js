@@ -166,10 +166,10 @@ function lineChart(id,data,series){
 function displaySimulation(){
  const r=state.sim;if(!r)return;
  $("sim-placeholder").hidden=true;$("sim-results").hidden=false;
- const data=[["Beneficio simulado",money(r.profit),"Ingresos menos costos"],["IRI media absoluta",num(r.iriMAE),"Unidades por SKU y día"],["Nivel de servicio",pct(r.serviceLevel),"Unidades atendidas / demandadas"],["Cobertura realizada",pct(r.coveredFraction),"SKU observados al menos una vez"]];
+ const data=[["Beneficio simulado",money(r.profit),"Ingresos − costo de ventas y operación"],["IRI media absoluta",num(r.iriMAE),"Unidades por SKU y día"],["Nivel de servicio",pct(r.serviceLevel),"Unidades atendidas / demandadas"],["Cobertura realizada",pct(r.coveredFraction),"SKU observados al menos una vez"]];
  $("sim-kpis").innerHTML=data.map(x=>'<div class="metric-card"><p>'+x[0]+'</p><strong>'+x[1]+'</strong><span>'+x[2]+'</span></div>').join("");
  lineChart("sim-stock-chart",r.history,[{key:"physical",color:"#067f72"},{key:"recorded",color:"#d88a42"}]);
- const entries=[["Compras",r.cost.procurement],["Almacenamiento",r.cost.holding],["Faltantes",r.cost.shortage],["Monitoreo",r.cost.monitoring],["Corrección",r.cost.correction],["Merma",r.cost.shrink]];
+ const entries=[["Compras (caja)",r.cost.procurement],["Costo de ventas",r.cost.goodsSold],["Almacenamiento",r.cost.holding],["Faltantes",r.cost.shortage],["Monitoreo",r.cost.monitoring],["Corrección",r.cost.correction],["Merma",r.cost.shrink]];
  const max=Math.max(1,...entries.map(x=>x[1]));
  $("sim-costs").innerHTML=entries.map(([label,cost])=>'<div class="cost-row"><span>'+label+'</span><div class="cost-track"><div style="width:'+Math.max(0,cost/max*100)+'%"></div></div><strong>'+money(cost)+'</strong></div>').join("");
  const rows=state.comparisons.length?state.comparisons:[{id:"escenario",...r}];
