@@ -63,3 +63,14 @@ These academic sources motivate research questions. They are NOT the source of o
 - Stationary sensors retain structural blind spots; rotating cycle-count audits move their observed cohort each session. As configured, repeated auditing can cover the entire catalogue over time without implying full coverage at each visit.
 - Two different accuracy indicators are reported: `detectionAccuracy` (nominal classification/read success) and `countAccuracy` (fraction of observations exactly equal to physical quantity after granularity). They are not interchangeable.
 - Non-corrective technologies with explicit prevention of transaction errors are now eligible for technology selection; they are not credited with correcting previously accumulated IRI.
+
+
+## Autonomous 1000-company batch tournament (v1.2)
+
+The full-cohort mode **does not** simply sample eight companies and claim 1000 were evaluated. It generates 1000 synthetic profiles, holds out 200 test profiles, and uses 600/200/200 disjoint cohorts. Four independent agents search autonomously for monitoring policies: evolutionary interpretable scoring, approximate Bayesian scoring, a contextual bandit, and an additional budget-constrained hybrid-portfolio search. The portfolio explorer tries single technologies and selected pairs and learns distinct combinations for company contexts. Its search uses only training companies; it does not see validation or test labels while fitting.
+
+Exploration may sample the 600 training profiles within individual generations to keep optimization practical on one computer. **Then every finalist is scored on all 200 validation companies**. Only the validation winner (including the zero-monitoring strategy) is evaluated on **all 600 training, all 200 validation and all 200 test companies**, producing one auditable row per company. The 200-company test cohort is read only after the winning model is frozen. This separation prevents the test from influencing model selection. The run reports the actual number of companies and the cap on simulated SKU per company, so **1000 companies does not mean every SKU in each company is individually simulated**.
+
+A trial on test data is a one-time out-of-sample estimate; it should not be used to retune weights. The batch provides a comparative result under the chosen synthetic simulation assumptions, **not** a validated global optimum, a full POMDP, or empirical evidence from real firms. An expensive physical simulator is deliberately not included in browser training.
+
+The web performs this job in a Web Worker while the tab remains open; the Node CLI runs the same algorithm without a browser. Use `npm run batch:auto` or `npm run batch -- --mode auto --generations 5 --days 60 --sku 24 --companies 1000 --output auto-1000.json`. Reports include per-company policy selection, cost/performance statistics and full 1000-record split membership.

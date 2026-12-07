@@ -1,14 +1,15 @@
 {
   "name": "empresa-virtual-irl",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Local-first inventory record inaccuracy research simulator",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/catalog.js && node --check src/engine.js && node --check src/selection.js && node --check src/trainer.js && node --check src/worker.js && node --check src/data.js && node --check src/app.js && node --check scripts/train.mjs",
+    "check": "node --check src/catalog.js && node --check src/engine.js && node --check src/selection.js && node --check src/trainer.js && node --check src/batch.js && node --check src/worker.js && node --check src/data.js && node --check src/app.js && node --check scripts/train.mjs",
     "serve": "python3 -m http.server 8080",
-    "batch": "node scripts/train.mjs"
+    "batch": "node scripts/train.mjs",
+    "batch:auto": "node scripts/train.mjs --mode auto --generations 5 --scenarios 10 --days 60 --sku 24 --companies 1000 --output auto-1000.json"
   },
   "engines": {
     "node": ">=20"

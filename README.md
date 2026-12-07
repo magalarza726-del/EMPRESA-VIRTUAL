@@ -1,4 +1,4 @@
-# Inventory Research Lab — EMPRESA-VIRTUAL v1.0
+# Inventory Research Lab — EMPRESA-VIRTUAL v1.2.0
 
 Research lab for choosing inventory monitoring technologies under inventory record inaccuracy (IRI).
 
@@ -14,6 +14,20 @@ Research lab for choosing inventory monitoring technologies under inventory reco
 - Explainable evolutionary learning, Beta-binomial Bayesian technology calibration and contextual bandit learning
 - Live formulas, coefficients, ranking, holdout testing, CSV/JSON/Markdown exports
 - Browser Web Worker training; Node batch training; automated tests; GitHub Pages workflow
+
+## Autonomous search across 1000 companies
+
+Click **Investigación IA → Lote automático (1000 empresas)**. The four agents autonomously search individual and hybrid technologies, taking budget into account. Training uses 600 profiles, whole-cohort validation uses 200, and exactly 200 held-out test companies are evaluated only after the best model is selected. An auditable export includes **1000 per-company rows**. The interface shows progress and a validation ranking and allows downloading the full dataset. The default is a bounded number of SKU per company for affordable computation.
+
+To run independently of the browser:
+
+    npm run batch:auto
+
+Or change the horizon/size:
+
+    npm run batch -- --mode auto --generations 5 --scenarios 10 --days 90 --sku 64 --companies 1000 --output auto-1000.json
+
+A batch with fewer than 1000 companies is intentionally rejected in scientific full-cohort mode. The optimization phase can use subsets of training profiles for efficient exploration, but final validation covers all 200 and final champion evaluation covers all 1000. This does NOT mean all products in very large companies are simulated unless the SKU cap is increased accordingly.
 
 ## Start locally
 
@@ -37,7 +51,7 @@ The CI workflow tests and publishes the static site on main. If the initial depl
 
 ## Scientific caveats
 
-**The 1000 profiles are synthetic, not 1000 actual company records.** Technology prices, sensor accuracy and IRI error rates are explicit scenario assumptions. Imported historical sales do not determine hidden inventory losses or actual technology capabilities. The browser and Node trainers share exactly the same simulation engine. This v1.0 is a functional research prototype, not a field-validated industrial decision product.
+**The 1000 profiles are synthetic, not 1000 actual company records.** Technology prices, sensor accuracy and IRI error rates are explicit scenario assumptions. Imported historical sales do not determine hidden inventory losses or actual technology capabilities. The browser and Node trainers share exactly the same simulation engine. This v1.2.0 is a functional research prototype, not a field-validated industrial decision product.
 
 The contextual bandit is light RL; it is not full deep RL. The Bayesian selector uses audited synthetic calibration samples and is not a POMDP. All results require external validation before application to real businesses.
 
@@ -49,6 +63,7 @@ See docs/METHODOLOGY.md.
 - src/catalog.js — editable technologies and constraints
 - src/selection.js — explainable technology selection
 - src/trainer.js — learning methods and holdout evaluation
+- src/batch.js — four-agent tournament and 1000-company complete batch sweep
 - src/worker.js — browser worker training
 - src/app.js and index.html — interface and charts
 - src/data.js — imports and exports
