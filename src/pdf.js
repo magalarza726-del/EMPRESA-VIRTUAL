@@ -78,7 +78,7 @@ export function makeScientificPdf(run,options={}){
  const baselineWord=run.selected||"Sin seleccion";
  doc.page("SELECCION DE TECNOLOGIAS", "Informe de investigacion automatica - empresas virtuales");
  doc.header("Alcance del estudio");
- doc.lines("Investigacion experimental sobre Inventory Record Inaccuracy. Modelo seleccionado: "+baselineWord+". Empresas evaluadas: "+count+". Horizonte: "+run.days+" dias; maximo SKU por empresa: "+run.skuLimit+".");
+ doc.lines("Investigacion experimental sobre Inventory Record Inaccuracy. Modelo seleccionado: "+baselineWord+". Empresas evaluadas: "+fmt(count)+". Horizonte: "+run.days+" dias; maximo SKU por empresa: "+run.skuLimit+".");
  doc.lines("Las distribuciones por tamano usan agregados reales SUSB (Estados Unidos, 2022). Los 10000 perfiles empresariales no son historiales reales de empresas distintas. La demanda, IRI, costos, latencia y precision de tecnologias siguen siendo supuestos, salvo medidas importadas explicitamente.");
  doc.header("Resumen de la prueba reservada");
  doc.row(["Empresas evaluadas",String(run.counts?.test||0), "Ganancia media",pct(test.means?.improvement||0)], [150,80,120,120]);
