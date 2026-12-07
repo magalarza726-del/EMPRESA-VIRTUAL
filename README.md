@@ -1,4 +1,4 @@
-# Inventory Research Lab — EMPRESA-VIRTUAL v2.0.0
+# Inventory Research Lab — EMPRESA-VIRTUAL v2.1.0
 
 Research lab for choosing inventory monitoring technologies under inventory record inaccuracy (IRI).
 
@@ -85,3 +85,19 @@ See docs/METHODOLOGY.md.
 - docs/METHODOLOGY.md — scientific definitions and limits
 
 MIT license. December 2026.
+
+## Large distributed scientific stress experiment — v2.1
+
+A separate GitHub workflow .github/workflows/mega-stress.yml first selects a champion using 10,000 synthetic firms (6,000 training, 2,000 validation, 2,000 untouched test). It then freezes the selected model, and eight GitHub Actions jobs test the same held-out 2,000 firms across **12 stress scenarios × 2 independent simulation seeds × 365 days × up to 96 SKU per firm**. Each evaluation matches a no-monitoring baseline using the same scenario and random-seed schedule. This tests the frozen policy's robustness, not additional model training.
+
+Scenarios: reference; 20% and 5% error rates; 5× and 12× labor; 70% reading accuracy; 50% coverage; 5-day reconciliation lag; 20% shortage penalty; 6× monitoring cost; combined adverse; double error.
+
+**Scale**: up to 48,000 paired enterprise × scenario × seed evaluations on the untouched test set, with two operational policies per evaluation. At 365 days and up to 96 SKU each, the theoretical workload reaches ~3.36 billion simulated SKU-day policy updates. Actual counts depend on completion.
+
+**GitHub limits are time-based**: hosted jobs have a 6-hour maximum. The mega workflow budgets 315 minutes for computation and reserves time for artifact upload per 345-minute job; shards write checkpoints, report actual rows and mark incompleteness explicitly. Eight shards (max four concurrent) are a practical high-load study, not an absolute GitHub platform maximum.
+
+**Realistic audit-cost stress test**: hands-on counting consumes minutes per SKU, setup time per visit, wages and finite shared daily staff capacity. Error rates, shrinkage, labor, monitoring equipment cost, reading accuracy, coverage, delay and stockout penalties can be stressed separately. All are scenario assumptions, not field-derived numeric sensor benchmarks.
+
+The automated report artifacts are mega-resumen.csv, mega-resumen.json and mega-resumen.md, with coverage and paired financial/IRI statistics for each stress scenario. The initial frozen model and baseline tournament PDF/CSV are downloadable separately.
+
+**Caveat**: all companies and IRI/cost inputs remain synthetic except the public aggregate enterprise-size proportions described earlier. Do not use the held-out test results to re-tune model weights without reserving a new test set.

@@ -85,3 +85,15 @@ The web performs this job in a Web Worker while the tab remains open; the Node C
 - **External sales sources**: Rossmann, M5 Walmart, Favorita and UCI Online Retail II are candidate datasets for future data-demand fitting, not 10,000 real company records and not incorporated into current synthetic demand generation.
 - **PDF report**: genuine multi-page PDF generated client-side or Node from full result set, contains validation methodology, paired baseline metrics, uncertainty, subgroup breakdown, chosen portfolios and data provenance. Node CLI also writes CSV and JSON.
 - **Open research validity**: the numerical experiment is an internal simulated validation, not field/industry validation. Need independent ERP-count audit samples, multiple seeds, external source groups, treatment of packaging and warehouse geometry and device-specific trials before publishing recommendations.
+
+## v2.1 sensitivity protocol: bounded audit labor and robust policy selection
+
+To correct strong optimism in the original 365-day/50-SKU synthetic experiment, human monitoring observations now charge per-item counting time, visit setup, wages and finite daily team-hour capacity shared by manual techniques. Devices that automate inventory acquisition incur distinct setup/cost assumptions. These are hypothesis parameters and cannot be labeled empirical calibration.
+
+Stress factors include transaction error, shrinkage, labor cost, monitoring cost, measurement accuracy, physical accessibility, observation-to-ERP latency, and stockout penalties. Across every company/scenario/seed, the AI-selected policy is compared with a zero-monitoring policy with matching stochastic random streams.
+
+A single winner is selected on 6,000 training and 2,000 validation company profiles, and then frozen. All eight stress shards partition the 2,000 synthetic held-out companies and examine 12 scenarios and two independent seeds. Maximum nominal workload is 48,000 paired comparisons and 365 × 96 SKU-days per simulated policy, subject to five-hour-fifteen-minute time budgeting.
+
+All shard coverage, sample sizes, non-completed work and confidence intervals are reportable. There are no empirically validated universal sensor accuracy, count coverage, latency or cost parameters; a 10,000-firm experiment does not create 10,000 real firm histories.
+
+Residual structural weaknesses still include ERP truncation at zero, incomplete facility geometry, independent SKU modeling and chosen shortage penalties. Even a huge Monte Carlo sample cannot remove model bias.
