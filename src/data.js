@@ -69,3 +69,43 @@ export function modelReportMarkdown(project){
  "La partición de prueba debe utilizarse una vez tras congelar la selección del modelo. "+
  "Los indicadores financieros simulados no son predicciones de rentabilidad real.\n";
 }
+
+
+// Large research batches are stored in IndexedDB instead of the tiny localStorage quota.
+// Available only in supported browsers; users can always export JSON/CSV/PDF.
+function dbOpen(){
+ return new Promise((resolve,reject)=>{
+  if(typeof indexedDB==="undefined")return reject(Error("IndexedDB not available"));
+  const request=indexedDB.open("irl-large-results",1);
+  request.onupgradeneeded=()=>request.result.createObjectStore("batches");
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error||Error("DB open error"));
+ });
+}
+export async function storeLargeBatch(batch){
+ const db=await dbOpen();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("batches","readwrite");
+  tx.objectStore("batches").put(batch,"latest");
+  tx.oncomplete=()=>{db.close();resolve(true);};
+  tx.onerror=()=>{db.close();reject(tx.error||Error("DB write error"));};
+ });
+}
+export async function loadLargeBatch(){
+ const db=await dbOpen();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("batches","readonly");
+  const req=tx.objectStore("batches").get("latest");
+  req.onsuccess=()=>{db.close();resolve(req.result||null);};
+  req.onerror=()=>{db.close();reject(req.error);};
+ });
+}
+export async function clearLargeBatch(){
+ const db=await dbOpen();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("batches","readwrite");
+  tx.objectStore("batches").delete("latest");
+  tx.oncomplete=()=>{db.close();resolve(true);};
+  tx.onerror=()=>{db.close();reject(tx.error);};
+ });
+}
