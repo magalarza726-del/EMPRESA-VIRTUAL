@@ -2,7 +2,8 @@ import {generateCompanies} from "./engine.js";
 import {makeCatalogue} from "./catalog.js";
 import {trainEvolution,trainBayes,trainBandit,validateModel} from "./trainer.js";
 import {runAutoBatch} from "./batch.js";
-const WORKER_VERSION="1.2.1";
+import {generateCalibratedCompanies} from "./calibration.js";
+const WORKER_VERSION="2.0.0";
 let runId=0,active=true,paused=false;
 const wait=()=>new Promise(r=>setTimeout(r,40));
 self.onmessage=async function(event){
@@ -26,7 +27,7 @@ self.onmessage=async function(event){
   const catalogue=opts.catalogue||makeCatalogue();
   const callback=p=>{if(allowed())self.postMessage(p);};
   let result;
-  if(msg.type==="auto")result=await runAutoBatch({...opts,companies:generateCompanies(1000,opts.seed??2026),catalogue},callback,gate);
+  if(msg.type==="auto")result=await runAutoBatch({...opts,companies:generateCalibratedCompanies(opts.companyCount||10000,opts.seed??2026),catalogue},callback,gate);
   else if(msg.type==="validate")result=await validateModel({...opts,companies,catalogue},callback,gate);
   else{
     const args={...opts,companies,catalogue};
