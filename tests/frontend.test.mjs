@@ -6,8 +6,8 @@ const app=readFileSync(new URL("../src/app.js",import.meta.url),"utf8");
 const css=readFileSync(new URL("../assets/style.css",import.meta.url),"utf8");
 test("every static DOM id referenced by app is present in the document",()=>{
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]));
- const refs=[...app.matchAll(/\$\("([^"]+)"\)/g)].map(x=>x[1]);
- const missing=[...new Set(refs.filter(x=>!ids.has(x)))];
+ const refs=[...app.matchAll(/(?<!\$)\$\("([^"]+)"\)/g)].map(x=>x[1]);
+ const missing=[...new Set(refs.filter(x=>!ids.has(x)&&!app.includes('id="'+x+'"')))];
  assert.deepEqual(missing,[],"Missing IDs: "+missing.join(", "));
 });
 test("all eight navigation sections and responsive styles are defined",()=>{
