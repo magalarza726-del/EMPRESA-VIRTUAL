@@ -54,7 +54,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: empresa-virtual-lote-10000-ejemplo
-          path: |\n            auto-lote-10000.json\n            auto-lote-10000.csv\n            auto-lote-10000.pdf
+          path: |
+            auto-lote-10000.json
+            auto-lote-10000.csv
+            auto-lote-10000.pdf
           retention-days: 14
 
   deploy:
