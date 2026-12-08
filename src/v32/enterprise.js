@@ -142,7 +142,7 @@ export class Enterprise {
     const i=(j+d)%w.products.length,p=w.products[i];const u=this.shock(w.id,i,'demand'), group=draw(this.seed,this.profile.id,d,'group',p.group);
     const seasonal=p.weekly?.[d%7]??(1+.15*Math.sin(2*Math.PI*d/365)+(d%7>=5?.13:0));
     const demand=Math.max(0,Math.round(p.demand*seasonal*promo*(.5+common)*(.7+.6*group)*(1+(u-.5)*Math.min(2,p.cv))));
-    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.staff*480*w.reserve));
+    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.staff*480*(w.devices.length?w.reserve:.03)));
     const feasible=Math.min(demand,Math.floor(Math.max(0,pickCapacity-1)/minutesPerUnit));
     const sold=Math.min(p.stock,feasible),missing=demand-sold;
     if(feasible>0)this.consume(w,1+feasible*minutesPerUnit,'pick');
@@ -244,7 +244,7 @@ export class Enterprise {
   if(this.day%365===0||this.day===this.days){
    const ledger=Object.fromEntries(Object.keys(this.ledger).map(k=>[k,this.ledger[k]-this.lastYearLedger[k]]));
    const metrics=Object.fromEntries(Object.keys(this.metrics).map(k=>[k,this.metrics[k]-(this.lastYearMetrics[k]||0)]));
-   const from=this.annual.length*365,actions=this.actions.filter(a=>a.day>=from&&a.day<this.day&&a.action!=='keep');
+   const from=this.annual.length*365,actions=this.actions.filter(a=>a.day>=from&&a.day<this.day&&(a.action!=='keep'||a.decision));
    this.annual.push({year:this.annual.length+1,fromDay:from,toDay:this.day,profit:econ(ledger),npv:this.yearNpv,cash:this.cash,budget:this.investmentBudget,ledger,metrics,iri:metrics.iri/Math.max(1,metrics.skuDays),service:metrics.sold/Math.max(1,metrics.demand),actions,warehouses:this.w.map(w=>({id:w.id,sku:w.products.length,staff:w.staff,trainingLevel:w.trainingLevel,overtime:w.overtime,external:w.external,devices:w.devices.map(devicePublic),stock:sum(w.products.map(p=>p.stock)),record:sum(w.products.map(p=>p.record))}))});
    this.lastYearLedger={...this.ledger};this.lastYearMetrics={...this.metrics};this.yearNpv=0;
    if(this.day<this.days&&this.profile.renewableBudget){const add=Math.max(0,Math.min(econ(ledger)*.1,this.cash-this.investmentBudget));this.investmentBudget+=add;this.annual.at(-1).budgetRenewal=add;}
