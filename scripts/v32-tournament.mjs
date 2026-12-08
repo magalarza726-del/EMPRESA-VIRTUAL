@@ -8,7 +8,7 @@ import {finished} from 'node:stream/promises';
 import {createHash} from 'node:crypto';
 import {cohort,runFirm,evaluate,annualRecord,summarize,METHODS,TECH_METHODS,SCENARIOS,VERSION} from '../src/v32/experiment.js';
 import {combineModels} from '../src/v32/agents.js';
-const argv=process.argv.slice(2),get=(k,d)=>argv.includes('--'+k)?argv[argv.indexOf('--'+k)+1]:d;
+const argv=process.argv.slice(2),get=(k,d)=>{const flag='--'+k,indices=argv.flatMap((v,i)=>v===flag?[i]:[]);if(indices.length>1)throw Error('Duplicate option '+flag);if(!indices.length)return d;const value=argv[indices[0]+1];if(value===undefined||value.startsWith('--'))throw Error('Missing value for '+flag);return value;};
 const mode=get('mode','pilot'),method=get('method','business_adaptive'),n=Number(get('companies','100')),days=Number(get('days','3650')),seed=Number(get('seed','2042')),shard=Number(get('shard','0')),shards=Number(get('shards','8')),repeats=Number(get('repeats','2')),out=get('out','v32-results'),input=get('input','.'),calFile=get('calibration',''),calibration=calFile?JSON.parse(fs.readFileSync(calFile,'utf8')):null;
 const scenario=SCENARIOS.find(s=>s.id===get('scenario','reference'));
 const config={version:VERSION,n,days,seed,source:calibration?.source||'synthetic',sha256:calibration?.sha256||null,skuMin:10,skuMax:500};
@@ -59,7 +59,7 @@ async function streamAnnual(files,expectedRecords){
  for(const file of files)for await(const line of readline.createInterface({input:annualInput(file),crlfDelay:Infinity})){if(!line)continue;const r=JSON.parse(line),key=[r.split,r.method,r.scenario,r.company,r.seed].join('|');if(seen.has(key))throw Error('Duplicate annual '+key);seen.add(key);
  if(r.years.length!==Math.ceil(days/365)||r.years.at(-1).toDay!==days)throw Error('Incomplete annual '+key);
  await put(json,line+'\n');for(const y of r.years){await put(csvOut,annualCsv(r,y)+'\n');years++;}records++;}
- json.end();csvOut.end();await Promise.all([once(json,'finish'),once(csvOut,'finish')]);
+ json.end();csvOut.end();await Promise.all([finished(json),finished(csvOut)]);
  if(expectedRecords!==null&&records!==expectedRecords)throw Error('Annual coverage '+records+' expected '+expectedRecords);
  return {records,years};
 }
