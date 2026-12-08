@@ -26,7 +26,7 @@ export function makeProfile(company,{sku=24,calibration=null}={}){
   const initialVolume=sum(products.map(p=>p.stock*p.volume));const capacity=override.capacity??Math.max(initialVolume,sum(products.map(p=>p.target*p.volume))*1.6);
   if(capacity<initialVolume)throw Error('Initial stock exceeds capacity at warehouse '+(w+1));
   const workload=sum(products.map(p=>p.demand*.55+1));
-  warehouses.push({id:w,products,skuLookup:Object.fromEntries(products.map((p,i)=>[p.skuIndex,i])),usedVolume:initialVolume,staff:override.staff??Math.max(1,Math.ceil(workload/(480*.65))+(company.scale==='Grande'?1:0)),
+  warehouses.push({id:w,products,compatible:Object.fromEntries(techs.map(t=>[t.id,products.filter(p=>eligible(t,p)).length/products.length])),skuLookup:Object.fromEntries(products.map((p,i)=>[p.skuIndex,i])),usedVolume:initialVolume,staff:override.staff??Math.max(1,Math.ceil(workload/(480*.65))+(company.scale==='Grande'?1:0)),
   overtime:0,external:0,trainingLevel:0,reserve:.12,regular:0,ot:0,ext:0,
    errorRate:override.errorRate??company.errorRate*(.65+r()*.7),shrinkRate:override.shrinkRate??company.shrinkRate*(.7+r()*.6),
    capacity, zones:6,
@@ -60,7 +60,7 @@ export class Enterprise {
  available(wi){
   const w=this.w[wi];this.expire(w);const out=['keep'];
   if(this.days-this.day>=30){const wage=this.profile.laborCost*(this.scenario.laborMultiplier??1);if(w.staff<100&&this.cash>=wage*80)out.push('hire');if(w.staff>1&&this.cash>=wage*40)out.push('release');if(w.trainingLevel<3&&this.cash>=wage*24*w.staff)out.push('train_staff');out.push(w.overtime?'overtime_off':'overtime_on',w.external?'outsource_off':'outsource_on');if(w.reserve<.4)out.push('reserve_up');if(w.reserve>.05)out.push('reserve_down');} if(w.devices.length){out.push('remove');if(w.devices.some(d=>d.interval>1))out.push('frequency_up');if(w.devices.some(d=>d.interval<90))out.push('frequency_down');}
-  for(const t of this.catalogue){const existing=w.devices.find(d=>d.id===t.id);
+  for(const t of this.catalogue){if(!(w.compatible[t.id]>0))continue;const existing=w.devices.find(d=>d.id===t.id);
    if(this.days-this.day>2&&!existing&&w.devices.length<(this.profile.maxDevices??3)&&this.investmentBudget>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('trial:'+t.id);
    if(this.days-this.day>Math.max(1,Math.ceil(t.capex/5000))&&(!existing||existing.kind==='trial')&&(existing||w.devices.length<(this.profile.maxDevices??3))&&this.investmentBudget>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('install:'+t.id);
   }
@@ -68,7 +68,7 @@ export class Enterprise {
  }
  observe(wi){
   const w=this.w[wi];this.expire(w);return {day:this.day,horizon:this.days,warehouse:wi,scale:this.profile.scale,sector:this.profile.sector,
-   skuCount:w.products.length,staff:w.staff,capacity:w.capacity,recordedUnits:sum(w.products.map(p=>p.record)),
+   skuCount:w.products.length,compatible:{...w.compatible},staff:w.staff,capacity:w.capacity,recordedUnits:sum(w.products.map(p=>p.record)),
    recordedValue:sum(w.products.map(p=>p.record*p.cost)),demandEstimate:sum(w.products.map(p=>p.demand)),meanPrice:avg(w.products.map(p=>p.price)),potentialDailyRevenue:sum(w.products.map(p=>p.demand*p.price)),laborCost:this.profile.laborCost,
    budget:this.investmentBudget,cash:this.cash,initialBudget:this.profile.budget,devices:w.devices.map(devicePublic),wage:this.profile.laborCost*(this.scenario.laborMultiplier??1),overtime:w.overtime,external:w.external,trainingLevel:w.trainingLevel,reserve:w.reserve,lastLabor:w.last.labor||0,lastAuditMinutes:w.last.auditMinutes||0,lastPickMinutes:w.last.pickMinutes||0,lastLaborUnserved:w.last.laborUnserved||0,lastDemand:w.last.demand||0,lastMonitoring:w.last.monitoring||0,
    auditedError:w.knownSamples?w.knownError/w.knownSamples:null,auditSamples:w.knownSamples,auditTotal:w.knownError,service:w.last.service,
