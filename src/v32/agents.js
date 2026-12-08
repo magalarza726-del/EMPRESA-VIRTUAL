@@ -9,7 +9,7 @@ export const PERSONAS={
  operational:{risk:.5,liquidity:.15,explore:.07,operational:1.7,horizon:3,trialLimit:12},
  adaptive:{risk:.65,liquidity:.15,explore:.10,operational:1,horizon:4,trialLimit:16},
  experimental:{risk:.45,liquidity:.12,explore:.18,operational:1.1,horizon:4,trialLimit:23}};
-export const METHODS=[...OLD,...Object.keys(PERSONAS).map(p=>'business_'+p)];
+export const METHODS=[...OLD,...Object.keys(PERSONAS).map(p=>'business_'+p),'business_adaptive_hronly','business_adaptive_cycle'];
 export const TECH_METHODS=CATALOGUE.map(t=>'tech_'+t.id);
 export const VERSION='3.2-business';
 const tech=new Map(CATALOGUE.map(t=>[t.id,t])),clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -24,7 +24,7 @@ function activeStats(o){return o.devices.reduce((a,d)=>{const t=tech.get(d.id);i
 export function createPolicy(method,{model={},seed=2026,training=false,adapt=true}={}){
  if(method.startsWith('tech_')){const id=method.slice(5);return {choose:o=>!o.devices.length&&o.actions.includes('install:'+id)?'install:'+id:'keep'};}
  if(!method.startsWith('business_')){const p=old(method,{model,seed,training,adapt});return {...p,choose:o=>p.choose({...o,actions:o.actions.filter(a=>!['hire','release','train_staff','overtime_on','overtime_off','outsource_on','outsource_off','reserve_up','reserve_down'].includes(a))})};}
- const name=method.slice(9),persona=PERSONAS[name];if(!persona)throw Error('Unknown persona '+name);
+ const control=method==='business_adaptive_hronly'?'hronly':method==='business_adaptive_cycle'?'cycle':null;const name=control?'adaptive':method.slice(9),persona=PERSONAS[name];if(!persona)throw Error('Unknown persona '+name);
  const rng=random(seed),global=model.table||{},local={},memory={};
  const state=w=>memory[w]||(memory[w]={trials:new Set(),evidence:{},lastTrial:-1e9,lastChange:-1e9,regrets:0,successes:0});
  function plan(o,a,m){
@@ -59,7 +59,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   return {action:a,score,upfront,forecast,low:forecast-uncertainty*annuity,high:forecast+uncertainty*annuity,reason};
  }
  function choose(o){
-  const m=state(o.warehouse),eligible=o.actions.filter(a=>{const [kind,id]=a.split(':');
+  const m=state(o.warehouse);if(control==='cycle'&&!o.devices.length&&o.actions.includes('install:cycle'))return {action:'install:cycle',persona:name,reason:'Control: conteo cíclico fijo, gestión laboral adaptativa',forecast:0};const eligible=o.actions.filter(a=>{const [kind,id]=a.split(':');if(control&&(['trial','install','remove','frequency_up','frequency_down'].includes(kind)))return false;
    if(kind==='trial')return o.horizon-o.day>=90&&o.day-m.lastTrial>=60&&m.trials.size<persona.trialLimit&&!m.trials.has(id);
    if(kind==='install'&&tech.get(id)?.capex>1500)return m.evidence[id]?.reward>0||['innovator','financial','adaptive'].includes(name);
    if(['hire','release','train_staff','remove','frequency_up','frequency_down','reserve_up','reserve_down'].includes(a))return o.day-m.lastChange>=60;
