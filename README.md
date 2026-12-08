@@ -1,3 +1,14 @@
+# EMPRESA-VIRTUAL V3.2: laboratorio empresarial de diez años
+
+- [Nuevo laboratorio V3.2](https://magalarza726-del.github.io/EMPRESA-VIRTUAL/v32.html)
+- [Metodología, hipótesis y reportes](docs/V32.md)
+- [V3.1 conservada](https://github.com/magalarza726-del/EMPRESA-VIRTUAL/tree/archive/v3.1-audit)
+- [GitHub Actions](https://github.com/magalarza726-del/EMPRESA-VIRTUAL/actions)
+
+La V3.2 es experimental: 10–500 SKU, tres almacenes, 3.650 días, gestión laboral, 16 políticas y 23 referencias tecnológicas. Las ejecuciones automáticas son pilotos; el torneo completo es manual y está condicionado a validación. Los resultados no son predicciones industriales.
+
+---
+
 # EMPRESA-VIRTUAL v3.0 — Inventory Research Lab
 
 **Dynamic inventory technology optimization (experimental, default horizon: 1,825 days / five years):** three stateful warehouses, technology trials and installation/removal, information-limited policies, paired financial/IRI evaluation and calibration adapters. Start at https://magalarza726-del.github.io/EMPRESA-VIRTUAL/ . See [v3 methodology](docs/V3.md). The previous v2.1 is preserved at [legacy.html](legacy.html) and branch archive/v2.1.
