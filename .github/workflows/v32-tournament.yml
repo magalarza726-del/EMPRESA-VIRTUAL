@@ -1,0 +1,291 @@
+name: V3.2 ten-year entrepreneurial scientific tournament
+on:
+  push:
+    branches: [main, development/v3.2-business]
+    paths:
+      - 'src/v32/**'
+      - 'scripts/v32-*'
+      - 'tests/v32.test.mjs'
+      - '.github/workflows/v32-tournament.yml'
+  workflow_dispatch:
+    inputs:
+      companies:
+        description: 'Companies (multiple of 50; recommend 100, then 1000, then 10000)'
+        required: true
+        default: '10000'
+        type: string
+      full:
+        description: 'Run distributed tournament after ten-year pilot passes'
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: v32-business-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  N: ${{ inputs.companies || '10000' }}
+  SEED: '2042'
+jobs:
+  verify:
+    name: Validate code, calibration and real ten-year pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm run check && npm test
+          for f in src/v32/*.js scripts/v32-tournament.mjs; do node --check "$f"; done
+          node -e 'const n=Number(process.env.N);if(!Number.isInteger(n)||n<100||n>10000||n%50)process.exit(1)'
+      - run: python3 scripts/v3-calibrate.py --source m5 --download --out v32-calibration.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-calibration
+          path: v32-calibration.json
+          retention-days: 30
+      - name: Ten-year pilot, 14 policies and 23 technology controls
+        run: node scripts/v32-tournament.mjs --mode pilot --companies 10 --seed "$SEED" --days 3650 --calibration v32-calibration.json --out pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v32-pilot-summary
+          path: |
+            pilot/pilot-summary.json
+            pilot/pilot-rows.json
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v32-pilot-full-annual
+          path: |
+            pilot/full-annual.csv
+            pilot/full-annual.jsonl
+            pilot/annual-pilot.jsonl
+          if-no-files-found: warn
+          retention-days: 30
+  train:
+    if: github.event_name == 'workflow_dispatch' && inputs.full == true
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief, business_conservative, business_innovator, business_financial, business_operational, business_adaptive, business_experimental]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - run: node scripts/v32-tournament.mjs --mode train --companies "$N" --seed "$SEED" --method "${{ matrix.method }}" --shard "${{ matrix.shard }}" --calibration v32-calibration.json --out data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-data-train-${{ matrix.method }}-${{ matrix.shard }}
+          path: data/
+          retention-days: 30
+  combine:
+    needs: train
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief, business_conservative, business_innovator, business_financial, business_operational, business_adaptive, business_experimental]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v32-data-train-${{ matrix.method }}-*
+          path: parts
+          merge-multiple: true
+      - run: node scripts/v32-tournament.mjs --mode combine --companies "$N" --seed "$SEED" --method "${{ matrix.method }}" --calibration v32-calibration.json --input parts --out model
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-model-${{ matrix.method }}
+          path: model/
+          retention-days: 30
+  validate:
+    needs: combine
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief, business_conservative, business_innovator, business_financial, business_operational, business_adaptive, business_experimental]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-model-${{ matrix.method }}
+          path: model
+      - run: node scripts/v32-tournament.mjs --mode validate --companies "$N" --seed "$SEED" --method "${{ matrix.method }}" --model "model/model-${{ matrix.method }}.json" --shard "${{ matrix.shard }}" --calibration v32-calibration.json --out data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-data-validate-${{ matrix.method }}-${{ matrix.shard }}
+          path: data/
+          retention-days: 30
+  freeze:
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      champion: ${{ steps.selection.outputs.champion }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v32-data-validate-*
+          path: parts
+          merge-multiple: true
+      - id: selection
+        run: |
+          node scripts/v32-tournament.mjs --mode freeze --companies "$N" --seed "$SEED" --calibration v32-calibration.json --input parts --out frozen
+          node --input-type=module -e 'import fs from "node:fs";const d=JSON.parse(fs.readFileSync("frozen/selection.json"));fs.appendFileSync(process.env.GITHUB_OUTPUT,"champion="+d.champion+"\n")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-frozen-selection
+          path: frozen/
+          retention-days: 30
+  reference:
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief, business_conservative, business_innovator, business_financial, business_operational, business_adaptive, business_experimental]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-model-${{ matrix.method }}
+          path: model
+      - run: node scripts/v32-tournament.mjs --mode test --companies "$N" --seed "$SEED" --method "${{ matrix.method }}" --model "model/model-${{ matrix.method }}.json" --shard "${{ matrix.shard }}" --calibration v32-calibration.json --out data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-data-test-${{ matrix.method }}-${{ matrix.shard }}
+          path: data/
+          retention-days: 30
+  technologies:
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        method: [tech_manual, tech_cycle, tech_barcode, tech_barcode_gate, tech_rfid_hand, tech_rfid_gate, tech_rfid_shelf, tech_qr_mobile, tech_cam_fixed, tech_cam_depth, tech_drone_cam, tech_drone_rfid, tech_robot_rfid, tech_robot_vision, tech_lidar, tech_scale_bins, tech_scale_pallet, tech_ultrasonic, tech_radar, tech_ble, tech_uwb, tech_forklift, tech_picklight]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - run: node scripts/v32-tournament.mjs --mode test --companies "$N" --seed "$SEED" --method "${{ matrix.method }}" --shard "${{ matrix.shard }}" --calibration v32-calibration.json --out data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-data-tech-${{ matrix.method }}-${{ matrix.shard }}
+          path: data/
+          retention-days: 30
+  stress:
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        scenario: [adverse, high_iri, low_error, labor_cost, coverage, equipment_cost, renewable_budget, fixed_budget, expanded_devices]
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-model-${{ needs.freeze.outputs.champion }}
+          path: model
+      - run: node scripts/v32-tournament.mjs --mode test --companies "$N" --seed "$SEED" --method "${{ needs.freeze.outputs.champion }}" --model "model/model-${{ needs.freeze.outputs.champion }}.json" --scenario "${{ matrix.scenario }}" --shard "${{ matrix.shard }}" --calibration v32-calibration.json --out data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-data-stress-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: data/
+          retention-days: 30
+  report:
+    needs: [reference, technologies, stress]
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-calibration
+      - uses: actions/download-artifact@v4
+        with:
+          name: v32-frozen-selection
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v32-data-*
+          path: data
+          merge-multiple: true
+      - run: node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$SEED" --calibration v32-calibration.json --selection selection.json --input data --out report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-scientific-summary
+          path: |
+            report/SUMMARY.md
+            report/summary.json
+            report/summary.csv
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-complete-annual-report
+          path: |
+            report/full-annual.csv
+            report/full-annual.jsonl
+          retention-days: 30
