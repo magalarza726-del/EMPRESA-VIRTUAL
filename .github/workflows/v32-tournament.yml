@@ -90,7 +90,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: v32-data-train-${{ matrix.method }}-${{ matrix.shard }}
-          path: data/
+          path: data/*.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-full-train-${{ matrix.method }}-reference-${{ matrix.shard }}
+          path: data/*.gz
           retention-days: 30
   combine:
     needs: train
@@ -144,7 +149,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: v32-data-validate-${{ matrix.method }}-${{ matrix.shard }}
-          path: data/
+          path: data/*.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-full-validate-${{ matrix.method }}-reference-${{ matrix.shard }}
+          path: data/*.gz
           retention-days: 30
   freeze:
     needs: validate
@@ -199,7 +209,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: v32-data-test-${{ matrix.method }}-${{ matrix.shard }}
-          path: data/
+          path: data/*.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-full-test-${{ matrix.method }}-reference-${{ matrix.shard }}
+          path: data/*.gz
           retention-days: 30
   technologies:
     needs: freeze
@@ -223,7 +238,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: v32-data-tech-${{ matrix.method }}-${{ matrix.shard }}
-          path: data/
+          path: data/*.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-full-test-${{ matrix.method }}-reference-${{ matrix.shard }}
+          path: data/*.gz
           retention-days: 30
   stress:
     needs: freeze
@@ -251,7 +271,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: v32-data-stress-${{ matrix.scenario }}-${{ matrix.shard }}
-          path: data/
+          path: data/*.json
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-full-test-${{ needs.freeze.outputs.champion }}-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: data/*.gz
           retention-days: 30
   report:
     needs: [reference, technologies, stress]
@@ -273,7 +298,17 @@ jobs:
           pattern: v32-data-*
           path: data
           merge-multiple: true
-      - run: node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$SEED" --calibration v32-calibration.json --selection selection.json --input data --out report
+      - uses: actions/download-artifact@v4
+        if: fromJSON(env.N) <= 100
+        with:
+          pattern: v32-full-*
+          path: annual-parts
+          merge-multiple: true
+      - name: Audit coverage and create two reports
+        run: |
+          extra=()
+          if [ "$N" -le 100 ]; then extra=(--full-input annual-parts); fi
+          node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$SEED" --calibration v32-calibration.json --selection selection.json --input data --out report "${extra[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: v32-scientific-summary
@@ -286,6 +321,8 @@ jobs:
         with:
           name: v32-complete-annual-report
           path: |
+            report/FULL-REPORT.md
+            report/full-annual-manifest.json
             report/full-annual.csv
             report/full-annual.jsonl
           retention-days: 30
