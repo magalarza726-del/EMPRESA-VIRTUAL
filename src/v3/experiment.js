@@ -73,4 +73,18 @@ export function recommend(company,method,model,options={}){
  const baseline=runEpisode(p,createPolicy('none'),options);
  return {method,scenario:'synthetic what-if, not field-validated',out,baseline,delta:out.npv-baseline.npv};
 }
+export function recommendBest(company,bundle={},options={}){
+ const p=makeProfile(company,options),methods=[...new Set(['none','conventional','static',...Object.keys(bundle).filter(x=>METHODS.includes(x))])];
+ const planningSeeds=[(options.seed||2026)+121,(options.seed||2026)+733,(options.seed||2026)+1967];
+ const candidates=methods.map(method=>{
+  const model=bundle[method]?.model||bundle[method]||{};
+  const values=planningSeeds.map(seed=>runEpisode(p,createPolicy(method,{model,seed,adapt:true}),{...options,seed}).npv);
+  const mean=avg(values),sd=Math.sqrt(avg(values.map(v=>(v-mean)**2)));
+  return {method,meanNpv:mean,riskAdjusted:mean-.25*sd,sd,planningSeeds,trained:!!bundle[method]};
+ }).sort((a,b)=>b.riskAdjusted-a.riskAdjusted);
+ const method=candidates[0].method,model=bundle[method]?.model||bundle[method]||{},seed=(options.seed||2026)+9973;
+ const out=runEpisode(p,createPolicy(method,{model,seed,adapt:true}),{...options,seed});
+ const baseline=runEpisode(p,createPolicy('none'),{...options,seed});
+ return {method,scenario:'synthetic what-if; choose on planning seeds, independent confirmation seed',out,baseline,delta:out.npv-baseline.npv,candidates,confirmationSeed:seed};
+}
 export {METHODS};

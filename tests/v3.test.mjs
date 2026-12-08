@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateCalibratedCompanies} from '../src/calibration.js';
 import {makeProfile,Enterprise,runEpisode,CATALOGUE} from '../src/v3/enterprise.js';
 import {createPolicy,METHODS} from '../src/v3/agents.js';
-import {evaluate,trainAcross,summarize,cohort} from '../src/v3/experiment.js';
+import {evaluate,trainAcross,summarize,cohort,recommendBest} from '../src/v3/experiment.js';
 const firm=generateCalibratedCompanies(100,2026)[8];
 const p=()=>makeProfile({...firm,budget:30000,workingCapital:1e6},{sku:8});
 const opts={days:90,decisionDays:30,seed:101};
@@ -68,4 +68,10 @@ test('cluster inference counts firms, not seed rows',()=>{
 test('calibrated profiles actually change generated product behavior',()=>{
  const f=p(),q=makeProfile({...firm,budget:30000},{sku:8,calibration:{source:'fixture',mean:1,profiles:[{mean:2,cv:2,weekly:[1,1,1,1,1,1,1]}]}});
  assert.equal(q.calibrationSource,'fixture');assert.equal(q.warehouses[0].products[0].cv,2);assert.ok(q.warehouses[0].products[0].demand>f.warehouses[0].products[0].demand);
+});
+
+test('recommendation compares policies on planning seeds, confirms on different seed',()=>{
+ const r=recommendBest({...firm,budget:10000,warehouseOverrides:[{staff:2,demandMultiplier:1.2},{staff:1},{staff:3}]},{qlearning:{model:{table:{}}}},{days:60,sku:3,seed:5});
+ assert.ok(r.candidates.length>=4);assert.equal(r.method,r.candidates[0].method);
+ assert.ok(!r.candidates[0].planningSeeds.includes(r.confirmationSeed));assert.equal(r.out.conservation,0);
 });

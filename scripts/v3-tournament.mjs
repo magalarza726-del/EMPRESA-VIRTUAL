@@ -40,6 +40,14 @@ async function run(){
   }
   await write(out+'/pilot-'+n+'.json',{n,days,sku,source:calibration?.source||'synthetic',results});return;
  }
+ if(mode==='freeze'){
+  const dir=get('input','v3-results'),names=(await fs.readdir(dir)).filter(x=>x.startsWith('model-')&&x.endsWith('.json'));
+  const models={};for(const name of names){const f=JSON.parse(await fs.readFile(dir+'/'+name,'utf8'));if(f.trained!==n*.6||f.validation.companies!==n*.2||f.config.n!==n||f.config.days!==days||f.config.sku!==sku||f.config.seed!==seed||f.config.source!==(calibration?.source||'synthetic'))throw Error('Invalid model '+name);if(models[f.method])throw Error('Duplicate '+name);models[f.method]=f;}
+  if(METHODS.some(m=>!models[m]))throw Error('Missing policy');
+  const ranking=Object.values(models).sort((a,b)=>b.validation.gain-a.validation.gain).map(f=>({method:f.method,gain:f.validation.gain,ci95:f.validation.ci95}));
+  const champion=ranking[0].method;await write(out+'/frozen-bundle.json',{champion,ranking,models,selection:'Validation only; no test results used'});
+  console.log('FROZEN '+JSON.stringify({champion,ranking}));return;
+ }
  if(mode==='merge'){
   const dir=get('input','v3-results'),names=(await fs.readdir(dir)).filter(x=>x.startsWith('test-')&&x.endsWith('.json'));
   const groups=new Map(),unique=new Set(),expected=Number(get('repeats','2'))*n*.2;

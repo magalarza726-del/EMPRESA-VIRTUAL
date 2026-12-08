@@ -8,22 +8,24 @@ export const CATALOGUE=techs;
 const MANUAL={manual:8,cycle:5,barcode:3,rfid_hand:2.5,qr_mobile:3,drone_cam:1.5,drone_rfid:1.5,lidar:2,scale_pallet:2};
 const DAYS_YEAR=365;
 export function makeProfile(company,{sku=24,calibration=null}={}){
- const n=Math.min(company.skuCount||sku,sku),warehouses=[];
+ const n=Math.max(1,Math.min(company.skuCount||sku,sku)),warehouses=[];
  const bank=calibration?.profiles||[];
  for(let w=0;w<3;w++){
-  const r=random(hashInt(company.id+'|warehouse|'+w)), products=[];
+  const r=random(hashInt(company.id+'|warehouse|'+w)), products=[];const override=company.warehouseOverrides?.[w]||{};
   for(let i=0;i<n;i++){
    const p=previewProduct(company,i), k=bank.length?bank[hashInt(company.id+'|'+w+'|'+i)%bank.length]:null;
-   const demand=Math.max(.1,p.demand*(.35+r()*.8)*(k?clamp(k.mean/Math.max(.1,calibration.mean),.25,4):1));
+   const demand=Math.max(.1,p.demand*(.35+r()*.8)*(override.demandMultiplier??1)*(k?clamp(k.mean/Math.max(.1,calibration.mean),.25,4):1));
    const stock=Math.max(2,Math.ceil(demand*(12+r()*10)));
    products.push({id:p.id,zone:i%6,bulk:p.bulk,price:p.price,cost:p.cost,demand,stock,record:stock,pack:p.caseQty,
     volume:.5+r()*1.5,group:i%4,weekly:k?.weekly||null,cv:k?clamp(k.cv,.1,3):company.volatility,
-    reorder:Math.ceil(demand*(company.leadTimeDays+4)),target:Math.ceil(demand*(company.leadTimeDays+16)),ordered:0,lastCorrection:-1});
+    reorder:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+4)),target:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+16)),ordered:0,lastCorrection:-1});
   }
-  warehouses.push({id:w,products,staff:company.scale==='Grande'?4:company.scale==='Mediana'?2:1,
-   errorRate:company.errorRate*(.65+r()*.7),shrinkRate:company.shrinkRate*(.7+r()*.6),
-   capacity:sum(products.map(p=>p.target*p.volume))*1.6, zones:6,
-   suppliers:[{lead:company.leadTimeDays,reliability:.94,price:1},{lead:company.leadTimeDays+3,reliability:.98,price:.97}],
+  const initialVolume=sum(products.map(p=>p.stock*p.volume));const capacity=override.capacity??Math.max(initialVolume,sum(products.map(p=>p.target*p.volume))*1.6);
+  if(capacity<initialVolume)throw Error('Initial stock exceeds capacity at warehouse '+(w+1));
+  warehouses.push({id:w,products,staff:override.staff??(company.scale==='Grande'?4:company.scale==='Mediana'?2:1),
+   errorRate:override.errorRate??company.errorRate*(.65+r()*.7),shrinkRate:override.shrinkRate??company.shrinkRate*(.7+r()*.6),
+   capacity, zones:6,
+   suppliers:[{lead:override.leadTimeDays??company.leadTimeDays,reliability:.94,price:1},{lead:(override.leadTimeDays??company.leadTimeDays)+3,reliability:.98,price:.97}],
    customerMix:[.7,.3],devices:[],counts:[],auditCursor:0,knownError:0,knownSamples:0,last:{sales:0,service:1,profit:0,audits:0,discrepancy:0},minutes:0});
  }
  return {...company,warehouses,calibrationSource:bank.length?calibration.source:'synthetic',skuPerWarehouse:n};
