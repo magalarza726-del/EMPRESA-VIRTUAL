@@ -5,7 +5,7 @@ import {CATALOGUE,makeProfile,Enterprise,runEpisode} from '../src/v32/enterprise
 import {createPolicy,combineModels} from '../src/v32/agents.js';
 const companies=cohort(100,2042),c=companies[0],small={...c,skuCount:10},big={...c,skuCount:500};
 test('All original technologies, all unique SKU counts, distinct cohorts',()=>{
- assert.equal(CATALOGUE.length,23);assert.equal(METHODS.length,14);assert.equal(TECH_METHODS.length,23);
+ assert.equal(CATALOGUE.length,23);assert.equal(METHODS.length,16);assert.equal(TECH_METHODS.length,23);
  for(const x of [small,big]){const p=makeProfile(x);assert.equal(new Set(p.warehouses.flatMap(w=>w.products.map(s=>s.id))).size,x.skuCount);assert.equal(p.warehouses.length,3);}
  assert.equal(Math.min(...companies.map(x=>x.skuCount)),10);assert.equal(Math.max(...companies.map(x=>x.skuCount)),500);
  for(const split of ['train','validation','test'])assert.equal(new Set(cohort(100,2042,split).map(x=>x.skuBand)).size,5);
