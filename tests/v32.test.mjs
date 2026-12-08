@@ -28,3 +28,5 @@ test('HR actions change real capacity and paid costs, fixed wage is not paid twi
  assert.ok(env.ledger.payroll>0&&env.ledger.hrCost>0&&env.ledger.trainingCost>0);assert.ok(env.metrics.pickMinutes>=0);assert.ok(Math.abs(env.result().cashResidual)<.001);
 });
 test('Model aggregation preserves sufficient statistics',()=>{const model=combineModels([{table:{x:{a:{n:2,m:1,q:1,s:0}}}},{table:{x:{a:{n:2,m:3,q:3,s:0}}}}],'business_adaptive');assert.equal(model.table.x.a.n,4);assert.equal(model.table.x.a.m,2);assert.equal(model.table.x.a.s,4);});
+
+test('All four learning backends and technology pair policies are runnable',()=>{for(const backend of ['contextual','qlearning','bayes','bandit']){const z=runFirm(small,'business_adaptive',{backend,table:{}},{days:60,seed:10,training:true});assert.equal(z.model.backend,backend);assert.ok(Number.isFinite(z.v.npv));}assert.ok(Number.isFinite(evaluate(small,'combo_cycle+rfid_hand',{},{days:60,seed:10}).row.gain));});
