@@ -3,7 +3,7 @@
 M5 wide and Rossmann/Favorita long CSV; optional SEC companyfacts ratio extraction.
 No raw source data is committed. Groups are separated by store before sampling.
 """
-import argparse,csv,hashlib,json,math,statistics,os,urllib.request
+import argparse,csv,hashlib,json,math,statistics,os,urllib.request,time
 from collections import defaultdict
 from pathlib import Path
 M5_URL="https://zenodo.org/records/10203108/files/sales_train_validation.csv?download=1"
@@ -15,13 +15,20 @@ def digest(path,kind="sha256"):
         for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
     return h.hexdigest()
 def download(path):
-    req=urllib.request.Request(M5_URL,headers={"User-Agent":"EMPRESA-VIRTUAL research/3.0"})
-    with urllib.request.urlopen(req,timeout=120) as r,open(path,"wb") as f:
-        while True:
-            b=r.read(1024*1024)
-            if not b:break
-            f.write(b)
-    if digest(path,"md5")!=M5_MD5:raise ValueError("M5 archive checksum mismatch")
+    errors=[]
+    for url in [M5_URL,M5_URL,"https://huggingface.co/datasets/kashif/M5/resolve/main/sales_train_validation.csv"]:
+        try:
+            req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; EMPRESA-VIRTUAL research/3.0)"})
+            with urllib.request.urlopen(req,timeout=120) as r,open(path,"wb") as f:
+                while True:
+                    b=r.read(1024*1024)
+                    if not b:break
+                    f.write(b)
+            if digest(path,"md5")!=M5_MD5:raise ValueError("M5 archive checksum mismatch")
+            return
+        except Exception as exc:
+            errors.append(str(exc));time.sleep(3)
+    raise RuntimeError("Verified M5 download failed: "+"; ".join(errors))
 def fit(seq,weekdays):
     vals=[max(0,float(x)) for x in seq];mean=statistics.fmean(vals)
     if mean<=0 or len(vals)<28:return None
@@ -44,7 +51,7 @@ def load(path,source):
                 store=row["store_id"];key=row["item_id"]
                 if int(hashlib.sha256(key.encode()).hexdigest()[:8],16)%13:continue
                 seq=[float(row[d]) for d in days[-365:]]
-                x=fit(seq,[(int(d[2:])-1)%7 for d in days[-365:]])
+                x=fit(seq,[(int(d[2:])-1+5)%7 for d in days[-365:]])
                 if x:series[store].append(x)
     else:
         import datetime

@@ -102,7 +102,7 @@ export class Enterprise {
  }
  step(){
   if(this.day>=this.days)return;
-  const d=this.day,m=this.metrics,s=this.scenario,prior=structuredClone(this.ledger);
+  const d=this.day,m=this.metrics,s=this.scenario,prior={...this.ledger};
   // Devices expire automatically; trials are never free permanent equipment.
   for(const w of this.w){w.devices=w.devices.filter(a=>a.expires>d&&a.age<1095);w.minutes=w.staff*480;w.today={demand:0,sold:0,audits:0};}
   this.receive();
@@ -162,11 +162,14 @@ export class Enterprise {
    if((d-a.activeFrom)%Math.max(1,a.interval)!==0)continue;
    const c=clamp(t.coverage*(s.coverageMultiplier??1),0,1);
    const rotating=t.family==='audit',coveredCount=Math.floor(w.products.length*c),offset=(w.auditCursor++*Math.max(1,coveredCount))%w.products.length;
+   // Fixed coverage uses a ranked zone mask (nested subsets), never a new random draw per day.
+   const rankedZones=[...new Set(w.products.map(p=>p.zone))].sort((a,b)=>draw(this.seed,this.profile.id,w.id,a,t.id,'coverage')-draw(this.seed,this.profile.id,w.id,b,t.id,'coverage'));
+   const coveredZones=new Set(rankedZones.slice(0,Math.round(rankedZones.length*c)));
    const minutes=MANUAL[t.id]||0;let setup=minutes?20:0;
    for(let j=0;j<w.products.length;j++){
     const i=rotating?(j+offset)%w.products.length:j,p=w.products[i];
     if(!eligible(t,p))continue;
-    if(rotating?j>=coveredCount:draw(this.seed,this.profile.id,w.id,p.zone,t.id,'coverage')>=c)continue;
+    if(rotating?j>=coveredCount:!coveredZones.has(p.zone))continue;
     if(minutes+setup>w.minutes)break;
     w.minutes-=minutes+setup;this.logCost(w.id,'monitoring',(wage*(minutes+setup)/60+t.scanCost)*cm);setup=0;
     const ok=this.shock(w.id,i,'scan:'+t.id)<clamp(t.accuracy*(s.accuracyMultiplier??1),0,1);
