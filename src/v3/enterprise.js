@@ -39,7 +39,7 @@ const deviceCost=(t,kind,sku)=>kind==='trial'?Math.max(50,t.capex*.04)+t.tagCost
 export const ACTIONS=['keep','remove','frequency_up','frequency_down',...techs.flatMap(t=>['trial:'+t.id,'install:'+t.id])];
 function devicePublic(d){return {id:d.id,kind:d.kind,activeFrom:d.activeFrom,expires:d.expires,interval:d.interval,age:d.age,paid:d.paid,failures:d.failures};}
 export class Enterprise {
- constructor(profile,{seed=2026,days=365,decisionDays=30,scenario={},catalogue=techs}={}){
+ constructor(profile,{seed=2026,days=1825,decisionDays=30,scenario={},catalogue=techs}={}){
   this.profile=structuredClone(profile);this.catalogue=catalogue;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
   this.scenario=scenario;this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
   this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.ledger=zeroLedger();this.period=zeroLedger();

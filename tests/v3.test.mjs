@@ -75,3 +75,10 @@ test('recommendation compares policies on planning seeds, confirms on different 
  assert.ok(r.candidates.length>=4);assert.equal(r.method,r.candidates[0].method);
  assert.ok(!r.candidates[0].planningSeeds.includes(r.confirmationSeed));assert.equal(r.out.conservation,0);
 });
+
+test('five-year episode reaches exact horizon and fixed policy renews without switching',()=>{
+ const f=makeProfile({...firm,budget:1e6,workingCapital:1e6},{sku:2});
+ const x=runEpisode(f,createPolicy('static'),{days:1825,decisionDays:30,seed:101});
+ assert.equal(x.history.at(-1).day,1825);assert.equal(x.history.length,61);assert.equal(x.actions.length,183);assert.equal(x.conservation,0);
+ for(let w=0;w<3;w++){const installs=x.actions.filter(a=>a.warehouse===w&&a.action.startsWith('install:'));assert.ok(installs.length>=2,'fixed renewal must occur in warehouse '+w);assert.equal(new Set(installs.map(a=>a.action)).size,1);assert.ok(installs[1].day>=1095);}
+});

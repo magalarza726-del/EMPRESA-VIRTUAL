@@ -1,6 +1,6 @@
 # EMPRESA-VIRTUAL v3.0 — Inventory Research Lab
 
-**Dynamic inventory technology optimization (experimental):** three stateful warehouses, technology trials and installation/removal, information-limited policies, paired financial/IRI evaluation and calibration adapters. Start at https://magalarza726-del.github.io/EMPRESA-VIRTUAL/ . See [v3 methodology](docs/V3.md). The previous v2.1 is preserved at [legacy.html](legacy.html) and branch archive/v2.1.
+**Dynamic inventory technology optimization (experimental, default horizon: 1,825 days / five years):** three stateful warehouses, technology trials and installation/removal, information-limited policies, paired financial/IRI evaluation and calibration adapters. Start at https://magalarza726-del.github.io/EMPRESA-VIRTUAL/ . See [v3 methodology](docs/V3.md). The previous v2.1 is preserved at [legacy.html](legacy.html) and branch archive/v2.1.
 
 The current research is a computational prototype, not a field-validated industrial product. Historical sales are proxies and empirical calibration is explicitly recorded by the workflow; simulated IRI/costs are not real observations.
 

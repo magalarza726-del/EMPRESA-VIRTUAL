@@ -23,13 +23,13 @@ function row(c,p,v,b,method,seed,scenario){
   adjustments:v.actions.filter(a=>['remove','frequency_up','frequency_down'].includes(a.action)).length,
   changes:v.actions.filter(a=>a.day>0&&a.action!=='keep').length,transfers:v.metrics.transfers,sku:p.skuPerWarehouse,days:v.history.at(-1)?.day};
 }
-export function evaluate(c,method,model,{sku=12,days=365,seed=2026,decisionDays=30,calibration=null,split='test',scenario=SCENARIOS[0],adapt=true}={}){
+export function evaluate(c,method,model,{sku=12,days=1825,seed=2026,decisionDays=30,calibration=null,split='test',scenario=SCENARIOS[0],adapt=true}={}){
  const p=profile(c,sku,calibration,split), opts={days,seed,decisionDays,scenario};
  const b=runEpisode(p,createPolicy('none'),opts);
  const v=method==='none'?b:runEpisode(p,createPolicy(method,{model,seed:hashInt(c.id+'|'+seed+'|'+method),adapt}),opts);
  return row(c,p,v,b,method,seed,scenario);
 }
-export function trainOne(c,method,model,{sku=12,days=365,seed=2026,decisionDays=30,calibration=null}={}){
+export function trainOne(c,method,model,{sku=12,days=1825,seed=2026,decisionDays=30,calibration=null}={}){
  const p=profile(c,sku,calibration,'train'),policy=createPolicy(method,{model,seed:hashInt(c.id+'|'+seed+'|'+method),training:true});
  const out=runEpisode(p,policy,{days,seed,decisionDays});
  if(out.conservation!==0)throw Error('Physical unit conservation failed '+c.id);

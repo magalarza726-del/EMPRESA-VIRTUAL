@@ -27,13 +27,13 @@ function entry(table,k,a){const row=table[k]||(table[k]={});return row[a]||(row[
 function lookup(table,k,a){return table[k]?.[a]||{n:0,m:0,q:0,s:0};}
 const clone=x=>structuredClone(x||{});
 export function createPolicy(method,{model={},seed=2026,training=false,adapt=true}={}){
- const rng=random(seed),global=training?(model.table||{}):(model.table||{}),local={},history={},weights=model.weights||[1,1,1,1];let steps=0;
+ const rng=random(seed),global=training?(model.table||{}):(model.table||{}),local={},history={},fixed={},weights=model.weights||[1,1,1,1];let steps=0;
  const use=method==='qlearning'?context:compact;
  const dynamic=!['none','conventional','static'].includes(method);
  function choose(o){
   if(method==='none')return 'keep';
   if(method==='conventional')return !o.devices.length&&o.actions.includes('install:cycle')?'install:cycle':'keep';
-  if(method==='static'){if(o.day>0)return 'keep';return o.actions.filter(a=>a==='keep'||a.startsWith('install:')).sort((a,b)=>priorScore(o,b,weights)-priorScore(o,a,weights))[0]||'keep';}
+  if(method==='static'){if(o.day===0){fixed[o.warehouse]=o.actions.filter(a=>a==='keep'||a.startsWith('install:')).sort((a,b)=>priorScore(o,b,weights)-priorScore(o,a,weights))[0]||'keep';}const a=fixed[o.warehouse]||'keep';return !o.devices.length&&o.actions.includes(a)?a:'keep';}
   const actions=o.actions.filter(a=>!a.startsWith('trial:')||o.horizon-o.day>=30);
   const key=use(o);let best='keep',score=-Infinity;
   const explore=training?.23:adapt?.08:0;
@@ -67,7 +67,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   if(method==='belief'&&after.auditSamples>before.auditSamples){const b=history[before.warehouse]||{mean:2,n:2};const n=after.auditSamples-before.auditSamples;
    const observed=after.auditedError??b.mean;history[before.warehouse]={mean:(b.mean*b.n+observed*n)/(b.n+n),n:b.n+n};}
  }
- return {choose,learn,begin(){for(const k of Object.keys(local))delete local[k];for(const k of Object.keys(history))delete history[k];},
+ return {choose,learn,begin(){for(const k of Object.keys(local))delete local[k];for(const k of Object.keys(history))delete history[k];for(const k of Object.keys(fixed))delete fixed[k];},
   exportModel(){return {method,weights:[...weights],table:global};}};
 }
 export function newWeights(seed){const r=random(seed);return Array.from({length:4},()=>.2+r()*1.8);}

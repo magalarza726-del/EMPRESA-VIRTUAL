@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import {cohort,trainAcross,evaluate,summarize,METHODS,SCENARIOS} from '../src/v3/experiment.js';
 const a=process.argv.slice(2),get=(k,d)=>{const i=a.indexOf('--'+k);return i<0?d:a[i+1];};
-const mode=get('mode','pilot'),method=get('method','qlearning'),n=Number(get('companies','100')),days=Number(get('days','90')),sku=Number(get('sku','12')),seed=Number(get('seed','2026')),out=get('out','v3-results');
+const mode=get('mode','pilot'),method=get('method','qlearning'),n=Number(get('companies','100')),days=Number(get('days','1825')),sku=Number(get('sku','12')),seed=Number(get('seed','2026')),out=get('out','v3-results');
 const input=get('calibration',''),calibration=input?JSON.parse(await fs.readFile(input,'utf8')):null;
 const opts={days,sku,seed,decisionDays:30,calibration};
 const write=(path,x)=>fs.writeFile(path,JSON.stringify(x,null,2));
@@ -18,7 +18,7 @@ async function run(){
   console.log('VALIDATION '+JSON.stringify({method,...stats}));return;
  }
  if(mode==='test'){
-  const input=get('model',''),frozen=JSON.parse(await fs.readFile(input,'utf8'));if(frozen.method!==method||frozen.config.n!==n||frozen.config.days!==days||frozen.config.sku!==sku)throw Error('Frozen model mismatch');
+  const input=get('model',''),frozen=JSON.parse(await fs.readFile(input,'utf8'));if(frozen.method!==method||frozen.config.n!==n||frozen.config.days!==days||frozen.config.sku!==sku||frozen.config.seed!==seed||frozen.config.source!==(calibration?.source||'synthetic'))throw Error('Frozen model mismatch');
   const firms=cohort(n,seed,'test'),used=new Set([...frozen.trainIds,...frozen.validationIds]);if(firms.some(c=>used.has(c.id)))throw Error('Holdout overlap');
   const scenario=SCENARIOS.find(s=>s.id===get('scenario','reference'));if(!scenario)throw Error('Unknown scenario');
   const shard=Number(get('shard','0')),shards=Number(get('shards','1')),repeats=Number(get('repeats','2'));
@@ -53,7 +53,7 @@ async function run(){
   const groups=new Map(),unique=new Set(),expected=Number(get('repeats','2'))*n*.2;
   for(const file of names){const f=JSON.parse(await fs.readFile(dir+'/'+file,'utf8'));if(f.rows.length!==f.expected)throw Error('Incomplete '+file);
    const key=f.method+'|'+f.scenario;if(!groups.has(key))groups.set(key,[]);
-   for(const r of f.rows){const k=[r.method,r.scenario,r.company,r.seed].join('|');if(unique.has(k))throw Error('Duplicate '+k);unique.add(k);groups.get(key).push(r);}
+   for(const r of f.rows){if(r.days!==days||r.sku>sku||r.sku<1)throw Error('Mixed horizon or SKU count '+file);const k=[r.method,r.scenario,r.company,r.seed].join('|');if(unique.has(k))throw Error('Duplicate '+k);unique.add(k);groups.get(key).push(r);}
   }
   const results=[];for(const [k,rows] of groups){if(rows.length!==expected||new Set(rows.map(r=>r.company)).size!==n*.2)throw Error('Incomplete coverage '+k);
    results.push({key:k,...summarize(rows,{bootstrap:1000})});}
