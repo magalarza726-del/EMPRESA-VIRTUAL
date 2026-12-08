@@ -40,6 +40,8 @@ jobs:
           npm run check && npm test
           for f in src/v32/*.js scripts/v32-tournament.mjs; do node --check "$f"; done
           node -e 'const n=Number(process.env.N);if(!Number.isInteger(n)||n<100||n>10000||n%50)process.exit(1)'
+      - name: End-to-end distributed report smoke test
+        run: node scripts/v32-smoke.mjs
       - run: python3 scripts/v3-calibrate.py --source m5 --download --out v32-calibration.json
       - uses: actions/upload-artifact@v4
         with:
