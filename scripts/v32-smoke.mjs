@@ -5,7 +5,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {METHODS,TECH_METHODS,SCENARIOS} from '../src/v32/experiment.js';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'irl-v32-smoke-'));
-const run=(mode,args=[])=>execFileSync(process.execPath,['scripts/v32-tournament.mjs','--mode',mode,'--companies','10','--days','30','--shards','1','--repeats','1','--seed','91','--out',dir,...args],{stdio:'inherit',timeout:180000});
+const run=(mode,args=[])=>execFileSync(process.execPath,['scripts/v32-tournament.mjs','--mode',mode,'--companies','10','--days','30','--shards','1','--repeats','1','--seed','91',...(args.includes('--out')?[]:['--out',dir]),...args],{stdio:'inherit',timeout:180000});
 try{
  for(const method of METHODS){
   run('train',['--method',method]);
