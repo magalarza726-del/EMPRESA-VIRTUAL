@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Inventory Research Lab: laboratorio de inventarios, inexactitud de registros, tecnologías de monitoreo y aprendizaje interpretable.">
+<meta name="theme-color" content="#102b32">
+<title>Inventory Research Lab · EMPRESA-VIRTUAL</title>
+<link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Navegación">
+    <a class="brand" href="#dashboard">
+      <span class="brand-symbol">IR<span>·</span>L</span>
+      <span class="brand-sub">INVENTORY RESEARCH<br>LABORATORY <small>v2.1 · archivo</small></span>
+    </a>
+    <a href="./index.html" style="display:block;padding:12px;color:inherit">← Volver a v3.0</a><p class="nav-eyebrow">ESPACIO DE TRABAJO</p>
+    <nav id="navigation">
+      <button class="nav-btn active" data-view="dashboard"><span class="nav-icon">◫</span>Resumen general</button>
+      <button class="nav-btn" data-view="companies"><span class="nav-icon">▥</span>Empresas virtuales</button>
+      <button class="nav-btn" data-view="technologies"><span class="nav-icon">⌗</span>Tecnologías</button>
+      <button class="nav-btn" data-view="simulator"><span class="nav-icon">◇</span>Simulador de IRI</button>
+      <div class="nav-divider"></div>
+      <p class="nav-eyebrow">INVESTIGACIÓN</p>
+      <button class="nav-btn" data-view="research"><span class="nav-icon">✳</span>Entrenamiento IA</button>
+      <button class="nav-btn" data-view="formula"><span class="nav-icon">∑</span>Laboratorio de fórmulas</button>
+      <button class="nav-btn" data-view="validation"><span class="nav-icon">◉</span>Validación científica</button>
+      <button class="nav-btn" data-view="reports"><span class="nav-icon">▤</span>Resultados y exportación</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="sidebar-status"><span class="status-light"></span><span>Motor local disponible</span></div>
+      <p>Datos sintéticos identificados · Ejecución en tu dispositivo · Semillas reproducibles</p>
+      <a href="https://github.com/magalarza726-del/EMPRESA-VIRTUAL" target="_blank" rel="noopener noreferrer">Repositorio GitHub ↗</a>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="top-left"><button class="mobile-menu" id="menu-button" title="Menú" aria-label="Abrir menú">☰</button>
+        <span class="breadcrumbs">INVESTIGACIÓN / <strong id="crumb">RESUMEN GENERAL</strong></span>
+      </div>
+      <div class="top-right"><span id="worker-state" class="chip subtle"><span class="status-light"></span>Listo</span>
+        <button id="top-export" class="button small ghost">↧ Exportar JSON</button>
+      </div>
+    </header>
+    <main>
+      <section class="view active" id="view-dashboard">
+        <div class="intro-row">
+          <div><p class="kicker">SIMULACIÓN · OPTIMIZACIÓN · EVIDENCIA</p>
+            <h1>El futuro del inventario<br><em>se aprende.</em></h1>
+            <p class="lead">Un laboratorio experimental para investigar cómo elegir tecnologías de monitoreo cuando el inventario registrado no coincide con la realidad.</p>
+            <div class="action-row"><button class="button primary" data-go="simulator">Iniciar simulación <span>↗</span></button><button class="button outline" data-go="research">Lote autónomo · 10.000 empresas</button></div>
+          </div>
+          <div class="hero-illustration" aria-hidden="true">
+            <div class="hero-grid"></div><span class="hero-tiny">DIGITAL TWIN / 01</span>
+            <div class="hero-lines"><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+            <div class="hero-center"><span>IR<span>·</span>L</span><small>STATE ESTIMATION</small></div>
+            <div class="hero-floating floating-top">INV / <strong>VERDADERO</strong></div>
+            <div class="hero-floating floating-bottom">ERP / <strong>REGISTRADO</strong></div>
+          </div>
+        </div>
+        <div class="metric-grid">
+          <div class="metric-card"><p>Empresas virtuales</p><strong id="d-company-count">10.000</strong><span>Perfiles sintéticos reproducibles</span></div>
+          <div class="metric-card"><p>Configuraciones tecnológicas</p><strong id="d-tech-count">24</strong><span>Sensores, plataformas y corrección</span></div>
+          <div class="metric-card"><p>Partición experimental</p><strong>60 / 20 / 20</strong><span>Entrenamiento · validación · prueba</span></div>
+          <div class="metric-card"><p>Modelo disponible</p><strong id="d-model">Sin entrenar</strong><span>Fórmulas interpretables / Bayes / Bandit</span></div>
+        </div>
+        <div class="two-up">
+          <div class="panel"><div class="panel-head"><div><p class="kicker">MÉTODO</p><h2>El estado oculto importa</h2></div><span class="panel-index">01 / 03</span></div>
+            <div class="schema-flow"><div><span>Físico</span><strong>I<sub>t</sub></strong><small>Verdad no observada</small></div><b>→</b><div><span>Monitoreo</span><strong>Y<sub>t</sub></strong><small>Medición imperfecta</small></div><b>→</b><div><span>ERP</span><strong>R<sub>t</sub></strong><small>Base de decisiones</small></div></div>
+            <p class="fine">El agente jamás recibe el inventario verdadero como variable de decisión. Solo ve información accesible para la empresa.</p>
+          </div>
+          <div class="panel"><div class="panel-head"><div><p class="kicker">PILARES TECNOLÓGICOS</p><h2>Siete dimensiones</h2></div><span class="panel-index">02 / 03</span></div>
+            <div class="pills"><span>Frecuencia</span><span>Exactitud</span><span>Latencia</span><span>Cobertura</span><span>Granularidad</span><span>Corrección</span><span>Costo</span></div>
+            <p class="fine">Las alternativas se comparan bajo los mismos supuestos operativos y restricciones presupuestarias.</p>
+          </div>
+        </div>
+        <div class="panel wide-banner"><div><p class="kicker">SIGUIENTE PASO</p><h2>Construye una empresa. Pon a prueba sus registros.</h2><p>Comienza con las empresas de demostración o importa tus propios datos históricos de ventas.</p></div><button class="button light" data-go="companies">Explorar empresas ↗</button></div>
+      </section>
+
+      <section class="view" id="view-companies">
+        <div class="page-heading"><div><p class="kicker">01 / EMPRESAS</p><h1>Una población, <em>diez mil realidades.</em></h1><p class="lead compact">Perfiles empresariales generados de manera reproducible. Sus parámetros no son observaciones de mil compañías reales.</p></div></div>
+        <div class="metric-grid three"><div class="metric-card"><p>Entrenamiento</p><strong id="n-train">6.000</strong><span>60% · Ajuste de modelos</span></div><div class="metric-card"><p>Validación</p><strong id="n-validation">2.000</strong><span>20% · Selección de modelo</span></div><div class="metric-card"><p>Prueba</p><strong id="n-test">2.000</strong><span>20% · Evaluación final</span></div></div>
+        <div class="two-up unequal">
+          <div class="panel"><div class="panel-head"><div><p class="kicker">CATÁLOGO DE PERFILES</p><h2>Empresas disponibles</h2></div><span class="panel-index">DATASET / 01</span></div>
+            <div class="filters"><input id="company-search" placeholder="Buscar empresa o sector…" aria-label="Buscar empresas"><select id="company-scale"><option value="">Todos los tamaños</option><option>Pequeña</option><option>Mediana</option><option>Grande</option></select></div>
+            <div class="table-wrap"><table><thead><tr><th>Empresa</th><th>Sector</th><th>Tamaño</th><th>Presupuesto</th><th>Conjunto</th></tr></thead><tbody id="company-table"></tbody></table></div>
+            <p class="fine" id="company-count-label">Mostrando las primeras empresas.</p><p class="fine" id="calibration-desc">Muestreo estratificado Census 2022 con pesos poblacionales; parámetros operativos individuales simulados.</p>
+          </div>
+          <div class="panel"><p class="kicker">FICHA SELECCIONADA</p><div id="company-detail"></div></div>
+        </div>
+        <div class="panel"><div class="panel-head"><div><p class="kicker">EVIDENCIA EXTERNA</p><h2>Importar históricos de ventas</h2></div><span class="panel-index">CSV / LOCAL</span></div>
+          <p class="fine">CSV con columnas de tienda, SKU, fecha y ventas (por ejemplo Store, Item, Date, Sales). La importación queda en el dispositivo; no genera ni afirma tasas reales de IRI.</p>
+          <div class="action-row"><label class="button outline file-trigger">Seleccionar CSV <input type="file" id="csv-import" accept=".csv,text/csv" hidden></label><button class="button ghost" id="download-example">Descargar plantilla CSV ↧</button></div>
+          <div id="csv-result" class="notice note">Aún no se ha importado ningún archivo. Se generan perfiles de referencia sintéticos.</div>
+        </div>
+      </section>
+
+      <section class="view" id="view-technologies">
+        <div class="page-heading"><div><p class="kicker">02 / TECNOLOGÍAS</p><h1>No existe un sensor <em>perfecto.</em></h1><p class="lead compact">Configura tecnologías, combina mecanismos y evalúa restricciones físicas y costos supuestos.</p></div><div class="head-actions"><button id="reset-tech" class="button outline">Restablecer catálogo</button></div></div>
+        <div class="notice note"><strong>Parámetros ilustrativos.</strong> Los precios y tasas no son cotizaciones de proveedores ni mediciones validadas. Deben calibrarse antes de extraer conclusiones industriales.</div>
+        <div class="filters tech-filters"><input id="tech-search" placeholder="Filtrar tecnologías…" aria-label="Buscar tecnologías"><select id="tech-family"><option value="">Todas las familias</option><option value="audit">Auditorías</option><option value="identification">Identificación</option><option value="vision">Visión</option><option value="robot">Robots</option><option value="geometry">Geometría</option><option value="weighing">Pesaje</option><option value="bulk">Granel</option><option value="location">Localización</option><option value="process">Procesos</option></select></div>
+        <div id="selected-tech-label" class="selection-summary">No se han elegido tecnologías para la simulación personalizada.</div>
+        <div class="tech-grid" id="tech-grid"></div>
+        <div class="panel"><div class="panel-head"><div><p class="kicker">AUDITORÍA DE PARÁMETROS</p><h2>¿Qué está validado y qué no?</h2></div></div>
+          <p class="fine">Se distinguen fichas de capacidad física, evidencia numérica y supuestos. La exactitud de lectura de etiquetas no equivale a exactitud de conteo.</p>
+          <div id="tech-evidence-panel" class="notice note"></div>
+          <div class="action-row"><label class="button outline file-trigger">Importar observaciones reales de auditoría CSV<input id="tech-trials-import" type="file" accept=".csv,text/csv" hidden></label>
+          <button id="tech-trials-template" class="button outline">↧ Plantilla de ensayo</button>
+          <button id="tech-evidence-export" class="button outline">↧ Auditoría de parámetros</button></div>
+          <div id="tech-trials-result" class="fine">Sin ensayos de campo importados; los parámetros numéricos continúan siendo escenarios.</div>
+        </div>
+      </section>
+
+      <section class="view" id="view-simulator">
+        <div class="page-heading"><div><p class="kicker">03 / SIMULACIÓN DE EVENTOS</p><h1>Lo que el ERP <em>no ve.</em></h1><p class="lead compact">Ventas, mermas, recepciones, errores y conciliaciones. Evalúa cómo cambia la IRI con cada estrategia.</p></div></div>
+        <div class="panel"><p class="kicker">CONFIGURACIÓN DE ESCENARIO</p>
+          <div class="field-grid">
+            <label>Empresa<select id="sim-company"></select></label>
+            <label>Estrategia<select id="sim-strategy"><option value="compare">Comparar seis referencias</option><option value="none">Sin monitoreo</option><option value="manual">Conteo manual</option><option value="cycle">Conteo cíclico</option><option value="rfid">RFID portátil</option><option value="camera">Cámara fija</option><option value="hybrid">Híbrido</option><option value="custom">Selección personalizada</option><option value="model">Modelo entrenado</option></select></label>
+            <label>Días de operación<input id="sim-days" type="number" min="14" max="730" value="120"></label>
+            <label>SKU simulados<input id="sim-skus" type="number" min="5" max="2000" value="64"></label>
+            <label>Semilla<input id="sim-seed" type="number" value="2026"></label>
+            <label>Presupuesto adicional (USD)<input id="sim-budget" type="number" min="0" value="25000"></label>
+          </div>
+          <div class="action-row"><button id="sim-run" class="button primary">▶ Ejecutar simulación</button><span class="fine">Modelo de eventos discretos; los datos físicos nunca son una observación del agente.</span></div>
+        </div>
+        <div id="sim-placeholder" class="empty-state"><strong>Tu primer experimento comienza aquí.</strong><span>Selecciona una empresa y ejecuta una estrategia para visualizar IRI, costos y niveles de servicio.</span></div>
+        <div id="sim-results" hidden><div id="sim-kpis" class="metric-grid"></div>
+          <div class="two-up"><div class="panel"><div class="panel-head"><div><p class="kicker">ESTADO POR DÍA</p><h2>Inventario físico vs. registrado</h2></div></div><div id="sim-stock-chart" class="chart" role="img" aria-label="Gráfico de inventario"></div><div class="legend"><span><i style="background:#067f72"></i>Físico</span><span><i style="background:#d88a42"></i>ERP</span></div></div>
+          <div class="panel"><div class="panel-head"><div><p class="kicker">CONSECUENCIAS</p><h2>Costos desagregados</h2></div></div><div id="sim-costs"></div></div></div>
+          <div class="panel"><div class="panel-head"><div><p class="kicker">COMPARACIÓN</p><h2>Políticas de referencia</h2></div></div><div class="table-wrap"><table><thead><tr><th>Política</th><th>Utilidad neta</th><th>IRI media absoluta</th><th>Servicio</th><th>Cobertura</th></tr></thead><tbody id="sim-comparison"></tbody></table></div></div>
+          <div class="panel"><p class="kicker">BITÁCORA DE OPERACIÓN</p><div id="sim-events" class="log-list"></div></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-research">
+        <div class="page-heading"><div><p class="kicker">04 / INVESTIGACIÓN Y APRENDIZAJE</p><h1>Miles de decisiones.<br><em>Una política que evoluciona.</em></h1><p class="lead compact">Compara funciones evolutivas, selección bayesiana y aprendizaje por refuerzo ligero sin utilizar el estado físico oculto para decidir.</p></div></div>
+
+        <div class="panel auto-lab">
+          <div class="panel-head">
+            <div><p class="kicker">MODO PRINCIPAL · LOTE DE INVESTIGACIÓN</p>
+              <h2>Búsqueda autónoma: 10.000 empresas</h2>
+              <p class="fine">Las IA exploran estrategias y combinaciones sin que tengas que elegir una tecnología. Después se evalúa la ganadora en las 10.000 empresas (6000/2000/2000).</p>
+            </div>
+            <span id="auto-badge" class="chip">LISTO</span>
+          </div>
+          <div class="batch-distribution"><span>6.000 · Entrenamiento</span><span>2.000 · Validación</span><span>2.000 · Prueba reservada</span></div>
+          <div class="field-grid batch-fields">
+            <label>Generaciones de búsqueda<input id="auto-generations" type="number" min="1" max="300" value="5"></label>
+            <label>Duración por empresa (días)<input id="auto-days" type="number" min="1" max="365" value="60"></label>
+            <label>SKU simulados por empresa<input id="auto-skus" type="number" min="1" max="2000" value="24"></label>
+            <label>Semilla<input id="auto-seed" type="number" value="2026"></label>
+          </div>
+          <div class="action-row">
+            <button id="auto-start" class="button primary">▶ Simular las 1.000 y buscar la mejor estrategia</button>
+            <button id="auto-pause" class="button outline" disabled>Pausar</button>
+            <button id="auto-resume" class="button outline" disabled>Reanudar</button>
+            <button id="auto-stop" class="button ghost" disabled>Detener</button>
+            <button id="auto-export" class="button outline" disabled>↧ Descargar 10.000 resultados CSV</button>
+            <button id="auto-pdf" class="button outline" disabled>↧ Reporte científico PDF</button>
+          </div>
+          <div class="batch-status">
+            <div class="batch-numbers"><strong id="auto-count">0 / 10.000</strong><span id="auto-phase">Sin iniciar · cada IA buscará sus propias tecnologías</span></div>
+            <div class="progress-track"><div id="auto-progress" class="progress-fill"></div></div>
+            <p id="auto-detail" class="fine">El conjunto de prueba se mantiene reservado hasta congelar la estrategia ganadora. El entrenamiento funciona mientras esta pestaña permanezca abierta.</p>
+          </div>
+          <div id="auto-results" hidden>
+            <div class="metric-grid three">
+              <div class="metric-card"><p>IA ganadora</p><strong id="auto-winner">—</strong><span>Elegida por las 200 empresas de validación</span></div>
+              <div class="metric-card"><p>Mejora media · prueba</p><strong id="auto-test-gain">—</strong><span>Comparada con no monitorear</span></div>
+              <div class="metric-card"><p>Empresas realmente evaluadas</p><strong id="auto-evaluated">—</strong><span>Una fila por perfil</span></div>
+              <div class="metric-card"><p>Reducción de IRI en prueba</p><strong id="auto-iri-reduction">—</strong><span>Respecto a no monitorear</span></div>
+              <div class="metric-card"><p>IC 95 % de mejora</p><strong id="auto-confidence">—</strong><span>Bootstrap estratificado, datos sintéticos</span></div>
+            </div>
+            <div class="two-up">
+              <div><h3>Comparación de IA en validación</h3><div class="table-wrap"><table><thead><tr><th>Modelo</th><th>Mejora promedio</th><th>Empresas</th></tr></thead><tbody id="auto-rank"></tbody></table></div></div>
+              <div><h3>Configuraciones elegidas por la IA ganadora</h3><div id="auto-popular" class="rank-list"></div></div>
+            </div>
+          </div>
+          <div class="notice note">Las 10.000 empresas son perfiles <strong>sintéticos</strong>. La IA busca dentro de nuestro simulador; no se afirma que haya encontrado un óptimo industrial universal. El límite de SKU por empresa controla el costo computacional.</div>
+        </div>
+        <div class="two-up unequal">
+          <div class="panel"><div class="panel-head"><div><p class="kicker">PARÁMETROS</p><h2>Configurar entrenamiento</h2></div></div>
+            <div class="field-grid single">
+              <label>Algoritmo<select id="train-mode"><option value="evolution">Evolución de función interpretable</option><option value="bayes">Selección bayesiana calibrada</option><option value="bandit">Bandit contextual — RL ligero</option></select></label>
+              <div class="field-grid">
+                <label>Generaciones<input id="train-generations" type="number" min="1" max="2000" value="18"></label>
+                <label>Población<input id="train-population" type="number" min="4" max="100" value="12"></label>
+                <label>Empresas por generación<input id="train-scenarios" type="number" min="2" max="100" value="8"></label>
+                <label>Días por episodio<input id="train-days" type="number" min="14" max="365" value="90"></label>
+                <label>SKU por empresa<input id="train-skus" type="number" min="5" max="500" value="24"></label>
+                <label>Semilla<input id="train-seed" type="number" value="2026"></label>
+              </div>
+            </div>
+            <div class="action-row"><button id="train-start" class="button primary">▶ Entrenar</button><button id="train-pause" class="button outline" disabled>Pausar</button><button id="train-resume" class="button outline" disabled>Reanudar</button><button id="train-stop" class="button ghost" disabled>Detener</button></div>
+            <p class="fine">Se utilizan únicamente perfiles de entrenamiento para ajustar modelos. Validación para escoger configuración; el conjunto de prueba se mantiene reservado.</p>
+          </div>
+          <div class="panel"><div class="panel-head"><div><p class="kicker">ESTADO ACTUAL</p><h2>Proceso evolutivo</h2></div><span id="train-badge" class="chip">SIN INICIAR</span></div>
+            <div class="training-stat"><strong id="train-gen-label">0 / 18</strong><span>generaciones</span></div>
+            <div class="progress-track"><div id="train-progress" class="progress-fill"></div></div>
+            <div class="model-highlight"><span>Mejor mejora en validación</span><strong id="train-best">—</strong></div>
+            <div id="train-log" class="log-list compact"></div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-head"><div><p class="kicker">EVOLUCIÓN</p><h2>Rendimiento económico por generación</h2></div><span class="panel-index">ENTRENAMIENTO / VALIDACIÓN</span></div><div id="train-chart" class="chart tall"></div><div class="legend"><span><i style="background:#067f72"></i>Entrenamiento</span><span><i style="background:#d88a42"></i>Validación</span></div></div>
+        <div class="panel"><p class="kicker">TRANSPARENCIA</p><p class="fine">El bandit es una aproximación de aprendizaje por refuerzo contextual, no un POMDP. La calibración bayesiana utiliza muestras auditadas sintéticas, no acceso privilegiado a existencias ocultas.</p></div>
+      </section>
+
+      <section class="view" id="view-formula">
+        <div class="page-heading"><div><p class="kicker">05 / INTERPRETABILIDAD</p><h1>Ver la función.<br><em>Comprender la decisión.</em></h1><p class="lead compact">Observa los coeficientes aprendidos y realiza análisis contrafactuales con una empresa seleccionada.</p></div></div>
+        <div class="panel formula-panel"><div class="panel-head"><div><p class="kicker">FÓRMULA DE SELECCIÓN</p><h2>Función de utilidad</h2></div><span class="chip" id="formula-status">PESOS INICIALES</span></div><div id="formula-expression" class="formula-expression"></div><p class="fine">En el modo evolutivo, esta es la función exacta. En Bayes y bandit, los parámetros y la política se muestran en el panel de análisis separado; no se inventa una fórmula equivalente.</p></div>
+        <div class="two-up unequal">
+          <div class="panel"><div class="panel-head"><div><p class="kicker">COEFICIENTES</p><h2>Laboratorio interactivo</h2></div><button id="formula-reset" class="button small outline">Restablecer</button></div><div id="formula-weights" class="weight-list"></div></div>
+          <div class="panel"><p class="kicker">CONTRAFÁCTICO</p><h2>¿Qué recomendaría para…?</h2><label class="field-label">Empresa<select id="formula-company"></select></label><div id="formula-ranking" class="rank-list"></div></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-validation">
+        <div class="page-heading"><div><p class="kicker">06 / EVALUACIÓN CIENTÍFICA</p><h1>¿Aprendió de verdad, <em>o memorizó?</em></h1><p class="lead compact">Separación reproducible de empresas, comparación con políticas base e intervalos de incertidumbre.</p></div></div>
+        <div class="panel"><div class="panel-head"><div><p class="kicker">MÉTODO</p><h2>Evaluación sin fuga de datos</h2></div></div>
+          <div class="split-bar"><span style="width:60%">6.000 · Entrenamiento</span><span style="width:20%">2.000 · Validación</span><span style="width:20%">2.000 · Prueba</span></div>
+          <p class="fine">Los 1.000 perfiles son sintéticos. La validación selecciona el modelo; la prueba final debe ejecutarse después de congelarlo. Las métricas resultantes reflejan el simulador, no validación industrial.</p>
+          <div class="field-grid">
+            <label>Conjunto<select id="validation-split"><option value="validation">Validación · 200 empresas</option><option value="test">Prueba final · 200 empresas</option></select></label>
+            <label>Empresas a evaluar<input type="number" id="validation-count" min="5" max="200" value="80"></label>
+            <label>Días por evaluación<input type="number" id="validation-days" min="14" max="365" value="90"></label>
+            <label>SKU por evaluación<input type="number" id="validation-skus" min="5" max="500" value="24"></label>
+          </div>
+          <div class="action-row"><button id="validation-run" class="button primary">Ejecutar evaluación</button><span id="validation-progress" class="fine">No iniciada</span></div>
+        </div>
+        <div id="validation-results" class="panel" hidden><div class="panel-head"><div><p class="kicker">RESULTADOS</p><h2>Comparación con políticas de referencia</h2></div></div><div class="table-wrap"><table><thead><tr><th>Política</th><th>Mejora económica</th><th>IC 95 % aprox.</th><th>IRI media</th><th>N</th></tr></thead><tbody id="validation-table"></tbody></table></div><div class="notice note">Los intervalos de confianza aproximan la variación entre perfiles simulados, no prueban resultados en empresas reales.</div></div>
+      </section>
+
+      <section class="view" id="view-reports">
+        <div class="page-heading"><div><p class="kicker">07 / EVIDENCIA Y REPRODUCIBILIDAD</p><h1>Todo experimento<br><em>debe poder repetirse.</em></h1><p class="lead compact">Exporta datos, modelos, resultados y configuraciones. Cada salida indica la naturaleza sintética de los datos.</p></div></div>
+        <div class="metric-grid three"><div class="metric-card"><p>Última simulación</p><strong id="report-sim">—</strong><span>Semilla y costo guardados</span></div><div class="metric-card"><p>Algoritmo entrenado</p><strong id="report-model">—</strong><span>Parámetros exportables</span></div><div class="metric-card"><p>Prueba externa</p><strong id="report-test">Pendiente</strong><span>Conjunto reservado</span></div></div>
+        <div class="two-up">
+          <div class="panel"><p class="kicker">EXPORTAR</p><h2>Archivos del experimento</h2><div class="export-list">
+            <button id="export-json"><span><strong>Proyecto completo JSON</strong><small>Empresa, tecnologías, fórmulas, semillas y resultados</small></span><span>↧</span></button>
+            <button id="export-csv"><span><strong>Serie temporal CSV</strong><small>Inventario físico, ERP, IRI y demanda</small></span><span>↧</span></button>
+            <button id="export-pdf"><span><strong>Reporte científico PDF</strong><small>Metodología, incertidumbre, IRI, estrategias y fuentes</small></span><span>↧</span></button>
+            <button id="export-batch"><span><strong>Lote completo de 10.000 empresas CSV</strong><small>IA ganadora, presupuesto, tecnologías y resultados por empresa</small></span><span>↧</span></button>
+            <button id="export-validation"><span><strong>Evaluación por empresa CSV</strong><small>Métricas comparativas del conjunto evaluado</small></span><span>↧</span></button>
+            <button id="export-md"><span><strong>Reporte científico Markdown</strong><small>Resultados, contexto y limitaciones</small></span><span>↧</span></button>
+          </div></div>
+          <div class="panel"><p class="kicker">ALMACENAMIENTO LOCAL</p><h2>Sesión y reproducibilidad</h2><p class="fine">Los resultados se guardan en el navegador cuando hay almacenamiento disponible. Si cambias de dispositivo, exporta el archivo JSON para conservar el proyecto.</p>
+            <div class="action-row"><label class="button outline file-trigger">Importar proyecto JSON<input id="import-project" type="file" accept=".json,application/json" hidden></label><button id="reset-project" class="button ghost danger-text">Restablecer sesión</button></div>
+            <div class="notice note"><strong>Alcance del modelo.</strong> Los 10.000 perfiles sintéticos tienen una calibración agregada por tamaño de empresa del Census SUSB 2022, no 10.000 históricos reales. No se han verificado cotizaciones ni tasas universales de sensores. Los indicadores de costo y las tasas de IRI son parámetros editables de simulación.</div>
+          </div>
+        </div>
+        <div class="panel"><p class="kicker">METODOLOGÍA</p><h2>Documentación y referencias</h2><div class="action-row"><a class="button outline" target="_blank" rel="noopener noreferrer" href="./docs/METHODOLOGY.md">Archivo metodológico ↗</a><a class="button outline" href="https://github.com/magalarza726-del/EMPRESA-VIRTUAL" target="_blank" rel="noopener noreferrer">Código abierto ↗</a></div></div>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="technology-dialog" class="tech-dialog">
+  <form method="dialog" id="tech-form">
+    <div class="dialog-head"><div><p class="kicker">FICHA TECNOLÓGICA</p><h2 id="dialog-title">Editar tecnología</h2></div><button type="button" id="dialog-close" class="icon-button" aria-label="Cerrar">✕</button></div>
+    <div class="field-grid">
+      <label>Frecuencia (días/observación)<input name="frequencyDays" type="number" min="1" max="365" required></label>
+      <label>Exactitud (0–1)<input name="accuracy" type="number" min="0" max="1" step="0.001" required></label>
+      <label>Latencia (días)<input name="latencyDays" type="number" min="0" max="60" step="1" required></label>
+      <label>Cobertura (0–1)<input name="coverage" type="number" min="0" max="1" step="0.001" required></label>
+      <label>Granularidad<select name="granularity"><option value="unit">Unidad individual</option><option value="case">Caja</option><option value="pallet">Pallet</option><option value="bulk">Material a granel</option></select></label>
+      <label>Corrección<select name="correction"><option value="none">Sin corrección automática</option><option value="automatic">Automática</option><option value="manual">Conteo manual</option><option value="drone">Revisión mediante dron</option></select></label>
+      <label>Inversión inicial USD<input name="capex" type="number" min="0" step="1"></label>
+      <label>Costo diario USD<input name="dailyCost" type="number" min="0" step="0.01"></label>
+      <label>Costo por observación USD<input name="scanCost" type="number" min="0" step="0.001"></label>
+      <label>Costo etiqueta/SKU USD<input name="tagCost" type="number" min="0" step="0.001"></label>
+    </div>
+    <p class="fine">Los valores son hipótesis editables; no reflejan cotizaciones certificadas.</p>
+    <div class="action-row"><button type="submit" class="button primary">Guardar parámetros</button><button type="button" id="dialog-cancel" class="button outline">Cancelar</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./src/app.js?irl=2.0.0"></script>
+</body>
+</html>

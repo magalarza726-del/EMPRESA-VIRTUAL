@@ -33,7 +33,7 @@ const add=(a,b)=>{for(const k of Object.keys(a))a[k]+=b[k]||0;};
 const econ=l=>l.revenue-l.cogs-l.holding-l.shortage-l.monitoring-l.correction-l.transition-l.loss-l.transfer+l.salvage;
 const observedEcon=l=>l.revenue-l.cogs-l.observedHolding-l.shortage-l.monitoring-l.correction-l.transition-l.transfer+l.salvage;
 const capital=t=>t.capex;
-const deviceCost=(t,kind)=>kind==='trial'?Math.max(50,t.capex*.04):Math.max(100,t.capex);
+const deviceCost=(t,kind,sku)=>kind==='trial'?Math.max(50,t.capex*.04)+t.tagCost*sku:Math.max(100,t.capex)+t.tagCost*sku;
 export const ACTIONS=['keep','remove','frequency_up','frequency_down',...techs.flatMap(t=>['trial:'+t.id,'install:'+t.id])];
 function devicePublic(d){return {id:d.id,kind:d.kind,activeFrom:d.activeFrom,expires:d.expires,interval:d.interval,age:d.age,paid:d.paid,failures:d.failures};}
 export class Enterprise {
@@ -50,8 +50,8 @@ export class Enterprise {
  available(wi){
   const w=this.w[wi],out=['keep']; if(w.devices.length)out.push('remove','frequency_up','frequency_down');
   for(const t of this.catalogue){const existing=w.devices.find(d=>d.id===t.id);
-   if(!existing&&w.devices.length<2&&this.investmentBudget>=deviceCost(t,'trial')&&this.cash>=deviceCost(t,'trial'))out.push('trial:'+t.id);
-   if((!existing||existing.kind==='trial')&&(existing||w.devices.length<2)&&this.investmentBudget>=deviceCost(t,'install')&&this.cash>=deviceCost(t,'install'))out.push('install:'+t.id);
+   if(!existing&&w.devices.length<2&&this.investmentBudget>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('trial:'+t.id);
+   if((!existing||existing.kind==='trial')&&(existing||w.devices.length<2)&&this.investmentBudget>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('install:'+t.id);
   }
   return out;
  }
@@ -69,7 +69,7 @@ export class Enterprise {
   if(kind==='remove'){const d=w.devices.shift();const t=this.getTech(d.id);if(d.kind==='install'){amount=-Math.max(0,t.capex*.3*(1-d.age/1095));this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'salvage',-amount);} }
   if(kind==='frequency_up'||kind==='frequency_down')for(const d of w.devices)d.interval=clamp(Math.round(d.interval*(kind==='frequency_up'?.5:2)),1,90);
   if(kind==='trial'||kind==='install'){
-   const t=this.getTech(id);amount=deviceCost(t,kind);this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'transition',amount);
+   const t=this.getTech(id);amount=deviceCost(t,kind,w.products.length)*(this.scenario.monitoringCostMultiplier??1);this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'transition',amount);
    w.devices=w.devices.filter(d=>d.id!==id);
    w.devices.push({id,kind,paid:amount,activeFrom:this.day+(kind==='trial'?2:Math.max(1,Math.ceil(t.capex/5000))),expires:kind==='trial'?this.day+this.decisionDays:Infinity,interval:t.frequencyDays,age:0,failures:0});
   }
@@ -102,7 +102,7 @@ export class Enterprise {
   if(this.day>=this.days)return;
   const d=this.day,m=this.metrics,s=this.scenario,prior=structuredClone(this.ledger);
   // Devices expire automatically; trials are never free permanent equipment.
-  for(const w of this.w){w.devices=w.devices.filter(a=>a.expires>d);w.minutes=w.staff*480;w.today={demand:0,sold:0,audits:0};}
+  for(const w of this.w){w.devices=w.devices.filter(a=>a.expires>d&&a.age<1095);w.minutes=w.staff*480;w.today={demand:0,sold:0,audits:0};}
   this.receive();
   const common=draw(this.seed,this.profile.id,d,'market');
   const promo=draw(this.seed,this.profile.id,d,'promo')<.12?1.5:1;
@@ -115,7 +115,8 @@ export class Enterprise {
     p.stock-=sold;this.units.sold+=sold;m.sold+=sold;m.demand+=demand;w.today.sold+=sold;w.today.demand+=demand;this.periodOps[w.id].sold+=sold;this.periodOps[w.id].demand+=demand;
     if(missing)m.stockoutDays++;
     this.logCost(w.id,'revenue',sold*p.price);this.logCost(w.id,'cogs',sold*p.cost);this.logCost(w.id,'shortage',missing*(.12*p.price+1.4)*(this.shock(w.id,i,'customerClass')<w.customerMix[0]?1:1.6)*(s.shortageMultiplier??1));
-    const er=clamp(w.errorRate*(s.errorMultiplier??1),0,1);
+    const prevention=w.devices.filter(a=>a.activeFrom<=d).reduce((z,a)=>{const t=this.getTech(a.id);return z+(t&&eligible(t,p)&&draw(this.seed,this.profile.id,w.id,p.zone,t.id,'coverage')<clamp(t.coverage*(s.coverageMultiplier??1),0,1)?(t.prevention||0):0);},0);
+    const er=clamp(w.errorRate*(s.errorMultiplier??1)*(1-Math.min(.9,prevention)),0,1);
     if(this.shock(w.id,i,'transaction')<er){p.record-=Math.round(sold*(this.shock(w.id,i,'errorSign')<.7?0:1.5));m.transactionErrors++;}else p.record-=sold;
     // Different causes have independent draws; hidden discrepancies never enter agent observations directly.
     for(const [cause,weight] of [['theft',.25],['damaged',.25],['merma',.35],['misplaced',.15]]){
@@ -174,7 +175,9 @@ export class Enterprise {
     const delta=measured-p.record;
     w.knownError+=Math.abs(delta);w.knownSamples++;w.today.audits++;this.periodOps[w.id].audits++;m.audits++;
     if(t.correction==='none')continue;
-    const fee=(t.correction==='manual'?wage*.05:.012)*cm;
+    if(t.correction==='manual'&&w.minutes<3)continue;
+    if(t.correction==='manual')w.minutes-=3;
+    const fee=(t.correction==='manual'?wage*.05:t.correction==='drone'?wage*.034+.08:.012)*cm;
     const lag=Math.max(0,Math.round(t.latencyDays+(s.latencyExtraDays??0)));
     if(lag===0){p.record=Math.max(0,p.record+delta);p.lastCorrection=d;this.logCost(w.id,'correction',fee);}
     else this.pending.push({w:w.id,i,delta,observed:d,due:d+lag,cost:fee});

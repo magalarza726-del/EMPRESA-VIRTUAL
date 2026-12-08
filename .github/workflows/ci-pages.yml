@@ -2,14 +2,14 @@ name: Tests and GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, development/v3.0]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: irl-pages
+  group: irl-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,13 +31,15 @@ jobs:
           test -s assets/style.css
           test -s src/app.js
           test -s src/worker.js
-          grep -q 'src/app.js' index.html
-          grep -q 'assets/style.css' index.html
+          grep -q 'src/app.js' legacy.html
+          grep -q 'src/v3/ui.js' index.html
+          grep -q 'assets/style.css' legacy.html
 
 
   batch-evidence:
     name: Example autonomous 10000-company full batch
     needs: tests
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +63,7 @@ jobs:
           retention-days: 14
 
   pages-package:
+    if: github.ref == 'refs/heads/main'
     name: Package GitHub Pages artifact
     needs: tests
     runs-on: ubuntu-latest
