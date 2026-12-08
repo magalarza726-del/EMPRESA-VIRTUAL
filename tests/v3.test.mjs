@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateCalibratedCompanies} from '../src/calibration.js';
 import {makeProfile,Enterprise,runEpisode,CATALOGUE} from '../src/v3/enterprise.js';
 import {createPolicy,METHODS} from '../src/v3/agents.js';
-import {evaluate,trainAcross,summarize,cohort,recommendBest} from '../src/v3/experiment.js';
+import {evaluate,trainAcross,summarize,cohort,recommendBest,economicScore} from '../src/v3/experiment.js';
 const firm=generateCalibratedCompanies(100,2026)[8];
 const p=()=>makeProfile({...firm,budget:30000,workingCapital:1e6},{sku:8});
 const opts={days:90,decisionDays:30,seed:101};
@@ -41,7 +41,7 @@ test('paired demand schedule independent of technology; deterministic replay',()
 test('coverage multiplier applies to rotating audits and fixed technology',()=>{
  for(const id of ['cycle','cam_fixed']){
   const f=p(),cat=CATALOGUE.map(t=>t.id===id?{...t,coverage:1,frequencyDays:1}:t);
-  const execute=m=>{const e=new Enterprise(f,{...opts,days:15,catalogue:cat,scenario:{coverageMultiplier:m}});e.act(0,'install:'+id);e.advance();return e.result().metrics.audits;};
+  const execute=m=>{const e=new Enterprise(f,{...opts,days:15,catalogue:cat,scenario:{coverageMultiplier:m}});e.act(0,'install:'+id);e.advance();const m=e.result().metrics;return m.audits-m.exceptionCounts;};
   const full=execute(1),half=execute(.5),zero=execute(0);assert.ok(full>half&&half>zero,id+' coverage: '+[full,half,zero].join('/'));assert.equal(zero,0);
  }
 });
@@ -78,7 +78,38 @@ test('recommendation compares policies on planning seeds, confirms on different 
 
 test('five-year episode reaches exact horizon and fixed policy renews without switching',()=>{
  const f=makeProfile({...firm,budget:1e6,workingCapital:1e6},{sku:2});
- const x=runEpisode(f,createPolicy('static'),{days:1825,decisionDays:30,seed:101});
+ const x=runEpisode(f,createPolicy('static',{model:{weights:[10,10,.01,.01]}}),{days:1825,decisionDays:30,seed:101});
  assert.equal(x.history.at(-1).day,1825);assert.equal(x.history.length,61);assert.equal(x.actions.length,183);assert.equal(x.conservation,0);
  for(let w=0;w<3;w++){const installs=x.actions.filter(a=>a.warehouse===w&&a.action.startsWith('install:'));assert.ok(installs.length>=2,'fixed renewal must occur in warehouse '+w);assert.equal(new Set(installs.map(a=>a.action)).size,1);assert.ok(installs[1].day>=1095);}
+});
+
+test('economic score is bounded by exposure scale, not near-zero reference profit',()=>{
+ assert.equal(economicScore(10001,1,100000),10);
+ assert.equal(economicScore(10000,0,100000),10);
+ assert.equal(economicScore(9999,-1,100000),10);
+});
+test('failed picks trigger paid routine investigation even without added monitoring',()=>{
+ const e=new Enterprise(p(),{...opts,days:30});
+ const pr=e.w[0].products[0];e.units.initial-=pr.stock;pr.stock=0;pr.record=100000;pr.demand=100;
+ e.step();e.step();
+ assert.ok(e.metrics.exceptionCounts>=1);assert.ok(pr.record<100000);assert.ok(e.ledger.exceptionCost>0);
+ assert.equal(e.result().conservation,0);assert.ok(Math.abs(e.result().cashResidual)<1e-6);
+});
+test('overlapping delayed audit deltas do not double-correct the same discrepancy',()=>{
+ const e=new Enterprise(p(),opts),pr=e.w[0].products[0];pr.record=100;
+ e.pending=[{w:0,i:0,delta:-10,observed:0,due:2,cost:1,correctionAtObservation:0},{w:0,i:0,delta:-10,observed:1,due:3,cost:1,correctionAtObservation:0}];
+ e.day=2;e.receive();assert.equal(pr.record,90);
+ e.day=3;e.receive();assert.equal(pr.record,90);
+ assert.equal(e.ledger.correction,2);
+});
+test('long horizon preserves cash and paired potential sales, bounded distinct trials',()=>{
+ const f=makeProfile({...firm,budget:50000,workingCapital:1e6},{sku:4});
+ const o={days:1825,decisionDays:30,seed:101};
+ const b=runEpisode(f,createPolicy('none'),o),v=runEpisode(f,createPolicy('bandit',{training:true}),o);
+ assert.equal(b.potentialRevenue,v.potentialRevenue);assert.ok(Math.abs(v.cashResidual)<1e-4);assert.equal(v.conservation,0);
+ for(let w=0;w<3;w++){const trials=v.actions.filter(a=>a.warehouse===w&&a.action.startsWith('trial:'));assert.ok(trials.length<=4);assert.equal(new Set(trials.map(a=>a.action)).size,trials.length);for(let i=1;i<trials.length;i++)assert.ok(trials[i].day-trials[i-1].day>=90);}
+});
+test('audited synthetic cohort has new identity and isolated splits',()=>{
+ const a=cohort(10,2026,'test'),b=cohort(10,2031,'test');
+ assert.equal(a.length,2);assert.equal(b.length,2);assert.ok(a.every(x=>!b.some(y=>x.id===y.id)));
 });

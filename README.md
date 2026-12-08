@@ -111,3 +111,6 @@ Scenarios: reference; 20% and 5% error rates; 5× and 12× labor; 70% reading ac
 The automated report artifacts are mega-resumen.csv, mega-resumen.json and mega-resumen.md, with coverage and paired financial/IRI statistics for each stress scenario. The initial frozen model and baseline tournament PDF/CSV are downloadable separately.
 
 **Caveat**: all companies and IRI/cost inputs remain synthetic except the public aggregate enterprise-size proportions described earlier. Do not use the held-out test results to re-tune model weights without reserving a new test set.
+
+### v3.1 audit
+New five-year protocol: stable exposure-normalized economic score, paid exception counts, cash reconciliation, bounded trials, fresh synthetic cohort (2031). See docs/V3.md. Previous five-year tournament preserved on archive/v3.0-five-year. Old models incompatible with new policy.

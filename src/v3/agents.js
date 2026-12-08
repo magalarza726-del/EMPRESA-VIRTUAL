@@ -51,7 +51,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   if(method==='none')return 'keep';
   if(method==='conventional')return !o.devices.length&&o.actions.includes('install:cycle')?'install:cycle':'keep';
   if(method==='static'){
-   if(o.day===0)fixed[o.warehouse]=o.actions.filter(a=>a==='keep'||a.startsWith('install:')).sort((a,b)=>priorScore(o,b,weights)-priorScore(o,a,weights))[0]||'keep';
+   if(o.day===0){const score=a=>a==='keep'?0:priorScore(o,a,weights);fixed[o.warehouse]=o.actions.filter(a=>a==='keep'||a.startsWith('install:')).sort((a,b)=>score(b)-score(a))[0]||'keep';}
    const a=fixed[o.warehouse]||'keep';return !o.devices.length&&o.actions.includes(a)?a:'keep';
   }
   const m=stateFor(memory,o.warehouse),actions=guardedActions(o,m,{training}),k=context(o),kBroad=broad(o);
@@ -79,7 +79,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   return best;
  }
  function learn(before,a,reward,after,done){
-  if(!dynamic||(!training&&!adapt))return;
+  if(!dynamic)return;
   steps++;const m=stateFor(memory,before.warehouse),k=context(before),k2=context(after),b=broad(before),b2=broad(after);
   const elapsed=Math.max(1,after.day-before.day),daily=Math.max(1,before.potentialDailyRevenue??before.demandEstimate*before.meanPrice);
   const margin=reward/(daily*elapsed);
@@ -89,12 +89,12 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   const update=(table,key,next)=>{const e=entry(table,key,a);e.n++;const d=r-e.m;e.m+=d/e.n;e.s+=d*(r-e.m);
    const future=done?0:Math.max(0,...after.actions.map(x=>lookup(table,next,x).q));
    const discount=Math.pow(1.08,-elapsed/365);e.q+=(.18/Math.sqrt(e.n))*(r+discount*future-e.q);};
-  update(local,k,k2);if(training){update(global,k,k2);update(global,'b|'+b,'b|'+b2);}
+  if(training||adapt)update(local,k,k2);if(training){update(global,k,k2);update(global,'b|'+b,'b|'+b2);}
   const [kind,id]=a.split(':');
   if(kind==='trial'){m.trials.add(id);m.lastTrial=before.day;m.evidence[id]={gain:improvement,margin,day:before.day};}
   if(a!=='keep')m.lastChange=before.day;
   if(after.auditSamples>before.auditSamples){
-   const n=after.auditSamples-before.auditSamples,observed=(after.auditTotal-before.auditTotal)/n;
+   const n=after.auditSamples-before.auditSamples,observed=Number.isFinite(after.auditTotal-before.auditTotal)?(after.auditTotal-before.auditTotal)/n:(after.auditedError??m.belief);
    m.belief=(m.belief*m.beliefN+observed*n)/(m.beliefN+n);m.beliefN=Math.min(100,m.beliefN+n);
   }
  }
