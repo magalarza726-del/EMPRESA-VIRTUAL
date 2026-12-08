@@ -18,7 +18,7 @@ export function makeProfile(company,{sku=24,calibration=null}={}){
    const stock=Math.max(2,Math.ceil(demand*(12+r()*10)));
    products.push({id:p.id,zone:i%6,bulk:p.bulk,price:p.price,cost:p.cost,demand,stock,record:stock,pack:p.caseQty,
     volume:.5+r()*1.5,group:i%4,weekly:k?.weekly||null,cv:k?clamp(k.cv,.1,3):company.volatility,
-    reorder:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+4)),target:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+16)),ordered:0,lastCorrection:-1});
+    reorder:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+4)),target:Math.ceil(demand*((override.leadTimeDays??company.leadTimeDays)+16)),ordered:0,lastCorrection:-1,correctionTotal:0,failedPicks:0});
   }
   const initialVolume=sum(products.map(p=>p.stock*p.volume));const capacity=override.capacity??Math.max(initialVolume,sum(products.map(p=>p.target*p.volume))*1.6);
   if(capacity<initialVolume)throw Error('Initial stock exceeds capacity at warehouse '+(w+1));
@@ -30,10 +30,10 @@ export function makeProfile(company,{sku=24,calibration=null}={}){
  }
  return {...company,warehouses,calibrationSource:bank.length?calibration.source:'synthetic',skuPerWarehouse:n};
 }
-const zeroLedger=()=>({revenue:0,cogs:0,holding:0,shortage:0,monitoring:0,correction:0,transition:0,loss:0,transfer:0,procurement:0,salvage:0,observedHolding:0,returns:0});
+const zeroLedger=()=>({revenue:0,cogs:0,holding:0,shortage:0,monitoring:0,correction:0,transition:0,loss:0,transfer:0,procurement:0,salvage:0,observedHolding:0,returns:0,potentialRevenue:0,exceptionCost:0});
 const add=(a,b)=>{for(const k of Object.keys(a))a[k]+=b[k]||0;};
-const econ=l=>l.revenue-l.cogs-l.holding-l.shortage-l.monitoring-l.correction-l.transition-l.loss-l.transfer+l.salvage;
-const observedEcon=l=>l.revenue-l.cogs-l.observedHolding-l.shortage-l.monitoring-l.correction-l.transition-l.transfer+l.salvage;
+const econ=l=>l.revenue-l.cogs-l.holding-l.shortage-l.monitoring-l.correction-l.transition-l.loss-l.transfer-l.exceptionCost+l.salvage;
+const observedEcon=l=>l.revenue-l.cogs-l.observedHolding-l.shortage-l.monitoring-l.correction-l.transition-l.transfer-l.exceptionCost+l.salvage;
 const capital=t=>t.capex;
 const deviceCost=(t,kind,sku)=>kind==='trial'?Math.max(50,t.capex*.04)+t.tagCost*sku:Math.max(100,t.capex)+t.tagCost*sku;
 export const ACTIONS=['keep','remove','frequency_up','frequency_down',...techs.flatMap(t=>['trial:'+t.id,'install:'+t.id])];
@@ -42,25 +42,26 @@ export class Enterprise {
  constructor(profile,{seed=2026,days=1825,decisionDays=30,scenario={},catalogue=techs}={}){
   this.profile=structuredClone(profile);this.catalogue=catalogue;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
   this.scenario=scenario;this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
-  this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.ledger=zeroLedger();this.period=zeroLedger();
+  this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.initialCash=this.cash;this.ledger=zeroLedger();this.period=zeroLedger();
   this.byWarehouse=this.w.map(zeroLedger);this.periodBy=this.w.map(zeroLedger);this.periodOps=this.w.map(()=>({demand:0,sold:0,audits:0}));this.history=[];this.actions=[];this.units={initial:sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inbound:0,sold:0,returned:0,loss:0};
-  this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
+  this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,exceptionCounts:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
   this.discounted=0;this.decisionStart=0;
  }
  logCost(w,k,v){this.ledger[k]+=v;this.period[k]+=v;this.byWarehouse[w][k]+=v;this.periodBy[w][k]+=v;}
  getTech(id){return this.catalogue.find(t=>t.id===id);}
+ expire(w){w.devices=w.devices.filter(a=>a.expires>this.day&&a.age<1095);}
  available(wi){
-  const w=this.w[wi],out=['keep']; if(w.devices.length)out.push('remove','frequency_up','frequency_down');
+  const w=this.w[wi];this.expire(w);const out=['keep']; if(w.devices.length)out.push('remove','frequency_up','frequency_down');
   for(const t of this.catalogue){const existing=w.devices.find(d=>d.id===t.id);
-   if(!existing&&w.devices.length<2&&this.investmentBudget>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('trial:'+t.id);
-   if((!existing||existing.kind==='trial')&&(existing||w.devices.length<2)&&this.investmentBudget>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('install:'+t.id);
+   if(this.days-this.day>2&&!existing&&w.devices.length<2&&this.investmentBudget>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('trial:'+t.id);
+   if(this.days-this.day>Math.max(1,Math.ceil(t.capex/5000))&&(!existing||existing.kind==='trial')&&(existing||w.devices.length<2)&&this.investmentBudget>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('install:'+t.id);
   }
   return out;
  }
  observe(wi){
-  const w=this.w[wi];return {day:this.day,horizon:this.days,warehouse:wi,scale:this.profile.scale,sector:this.profile.sector,
+  const w=this.w[wi];this.expire(w);return {day:this.day,horizon:this.days,warehouse:wi,scale:this.profile.scale,sector:this.profile.sector,
    skuCount:w.products.length,staff:w.staff,capacity:w.capacity,recordedUnits:sum(w.products.map(p=>p.record)),
-   recordedValue:sum(w.products.map(p=>p.record*p.cost)),demandEstimate:sum(w.products.map(p=>p.demand)),meanPrice:avg(w.products.map(p=>p.price)),
+   recordedValue:sum(w.products.map(p=>p.record*p.cost)),demandEstimate:sum(w.products.map(p=>p.demand)),meanPrice:avg(w.products.map(p=>p.price)),potentialDailyRevenue:sum(w.products.map(p=>p.demand*p.price)),laborCost:this.profile.laborCost,
    budget:this.investmentBudget,cash:this.cash,initialBudget:this.profile.budget,devices:w.devices.map(devicePublic),
    auditedError:w.knownSamples?w.knownError/w.knownSamples:null,auditSamples:w.knownSamples,service:w.last.service,
    lastProfit:w.last.profit,lastSales:w.last.sales,lastAudits:w.last.audits,actions:this.available(wi)};
@@ -68,7 +69,7 @@ export class Enterprise {
  act(wi,action){
   const w=this.w[wi];if(!this.available(wi).includes(action)){this.metrics.rejected++;action='keep';}
   const [kind,id]=action.split(':');let amount=0;
-  if(kind==='remove'){const d=w.devices.shift();const t=this.getTech(d.id);if(d.kind==='install'){amount=-Math.max(0,t.capex*.3*(1-d.age/1095));this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'salvage',-amount);} }
+  if(kind==='remove'){const d=w.devices.shift();const t=this.getTech(d.id);if(d.kind==='install'){amount=-Math.max(0,Math.min(d.paid,t.capex*(this.scenario.monitoringCostMultiplier??1))*.3*(1-d.age/1095));this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'salvage',-amount);} }
   if(kind==='frequency_up'||kind==='frequency_down')for(const d of w.devices)d.interval=clamp(Math.round(d.interval*(kind==='frequency_up'?.5:2)),1,90);
   if(kind==='trial'||kind==='install'){
    const t=this.getTech(id);amount=deviceCost(t,kind,w.products.length)*(this.scenario.monitoringCostMultiplier??1);this.cash-=amount;this.investmentBudget-=amount;this.logCost(wi,'transition',amount);
@@ -87,6 +88,7 @@ export class Enterprise {
    const w=this.w[e.to],p=w.products[e.i];
    const q=Math.min(e.q,Math.max(0,Math.floor((w.capacity-this.used(w))/p.volume)));
    if(q<e.q){keep.push({...e,q:e.q-q,due:this.day+1});}
+   if(q===0)continue;
    p.stock+=q;p.ordered=Math.max(0,p.ordered-q);
    const bad=this.shock(e.to,e.i,'receipt-'+e.from)<w.errorRate*(this.scenario.errorMultiplier??1);
    p.record+=bad?Math.round(q*.75):q;if(bad)this.metrics.transactionErrors++;
@@ -96,10 +98,12 @@ export class Enterprise {
   this.pending=this.pending.filter(c=>{
    if(c.due>this.day)return true;
    const p=this.w[c.w].products[c.i];
-   if(p.lastCorrection<c.observed){p.record=Math.max(0,p.record+c.delta);p.lastCorrection=c.observed;this.logCost(c.w,'correction',c.cost);}
+   if(p.lastCorrection<c.observed){this.correct(p,c.delta-(p.correctionTotal-c.correctionAtObservation),c.observed);this.logCost(c.w,'correction',c.cost);}
    return false;
   });
  }
+ correct(p,delta,observed){const before=p.record;p.record=Math.max(0,p.record+delta);p.correctionTotal+=p.record-before;p.lastCorrection=Math.max(p.lastCorrection,observed);}
+ covered(w,t){const c=clamp(t.coverage*(this.scenario.coverageMultiplier??1),0,1),zones=[...new Set(w.products.map(p=>p.zone))].sort((a,b)=>draw(this.seed,this.profile.id,w.id,a,t.id,'coverage')-draw(this.seed,this.profile.id,w.id,b,t.id,'coverage'));return new Set(zones.slice(0,Math.round(zones.length*c)));}
  step(){
   if(this.day>=this.days)return;
   const d=this.day,m=this.metrics,s=this.scenario,prior={...this.ledger};
@@ -114,10 +118,12 @@ export class Enterprise {
     const seasonal=p.weekly?.[d%7]??(1+.15*Math.sin(2*Math.PI*d/365)+(d%7>=5?.13:0));
     const demand=Math.max(0,Math.round(p.demand*seasonal*promo*(.5+common)*(.7+.6*group)*(1+(u-.5)*Math.min(2,p.cv))));
     const sold=Math.min(p.stock,demand),missing=demand-sold;
+    this.logCost(w.id,'potentialRevenue',demand*p.price);
+    const expectedPick=Math.min(demand,p.record);
     p.stock-=sold;this.units.sold+=sold;m.sold+=sold;m.demand+=demand;w.today.sold+=sold;w.today.demand+=demand;this.periodOps[w.id].sold+=sold;this.periodOps[w.id].demand+=demand;
     if(missing)m.stockoutDays++;
     this.logCost(w.id,'revenue',sold*p.price);this.logCost(w.id,'cogs',sold*p.cost);this.logCost(w.id,'shortage',missing*(.12*p.price+1.4)*(this.shock(w.id,i,'customerClass')<w.customerMix[0]?1:1.6)*(s.shortageMultiplier??1));
-    const prevention=w.devices.filter(a=>a.activeFrom<=d).reduce((z,a)=>{const t=this.getTech(a.id);return z+(t&&eligible(t,p)&&draw(this.seed,this.profile.id,w.id,p.zone,t.id,'coverage')<clamp(t.coverage*(s.coverageMultiplier??1),0,1)?(t.prevention||0):0);},0);
+    const prevention=w.devices.filter(a=>a.activeFrom<=d).reduce((z,a)=>{const t=this.getTech(a.id);return z+(t&&eligible(t,p)&&this.covered(w,t).has(p.zone)?(t.prevention||0):0);},0);
     const er=clamp(w.errorRate*(s.errorMultiplier??1)*(1-Math.min(.9,prevention)),0,1);
     if(this.shock(w.id,i,'transaction')<er){p.record-=Math.round(sold*(this.shock(w.id,i,'errorSign')<.7?0:1.5));m.transactionErrors++;}else p.record-=sold;
     // Different causes have independent draws; hidden discrepancies never enter agent observations directly.
@@ -131,6 +137,16 @@ export class Enterprise {
     if(sold&&this.shock(w.id,i,'return')<.018&&this.used(w)+p.volume<=w.capacity){p.stock++;this.units.returned++;m.returns++;
      this.logCost(w.id,'revenue',-p.price);this.logCost(w.id,'cogs',-p.cost);if(this.shock(w.id,i,'returnScan')>=er)p.record++;}
     p.record=Math.max(0,p.record);
+    // All policies include ordinary exception investigation, not free perfect knowledge.
+    // A physically failed pick is observable; two failed pick-days trigger a paid manual count.
+    if(expectedPick>sold&&p.record>0)p.failedPicks++;else p.failedPicks=0;
+    if(p.failedPicks>=2&&w.minutes>=12){
+      w.minutes-=12;const wage=this.profile.laborCost*(s.laborMultiplier??1);this.logCost(w.id,'exceptionCost',wage*.2);
+      const measured=this.shock(w.id,i,'exceptionCount')<.99?p.stock:Math.max(0,p.stock+1);
+      const delta=measured-p.record;this.correct(p,delta,d);p.failedPicks=0;m.exceptionCounts++;
+      w.knownError+=Math.abs(delta);
+      w.knownSamples++;w.today.audits++;this.periodOps[w.id].audits++;m.audits++;
+    }
    }
   }
   // Transfers are initiated from ERP balances; shortages in physical stock limit actual dispatch.
@@ -163,8 +179,7 @@ export class Enterprise {
    const c=clamp(t.coverage*(s.coverageMultiplier??1),0,1);
    const rotating=t.family==='audit',coveredCount=Math.floor(w.products.length*c),offset=(w.auditCursor++*Math.max(1,coveredCount))%w.products.length;
    // Fixed coverage uses a ranked zone mask (nested subsets), never a new random draw per day.
-   const rankedZones=[...new Set(w.products.map(p=>p.zone))].sort((a,b)=>draw(this.seed,this.profile.id,w.id,a,t.id,'coverage')-draw(this.seed,this.profile.id,w.id,b,t.id,'coverage'));
-   const coveredZones=new Set(rankedZones.slice(0,Math.round(rankedZones.length*c)));
+   const coveredZones=rotating?null:this.covered(w,t);
    const minutes=MANUAL[t.id]||0;let setup=minutes?20:0;
    for(let j=0;j<w.products.length;j++){
     const i=rotating?(j+offset)%w.products.length:j,p=w.products[i];
@@ -184,8 +199,8 @@ export class Enterprise {
     if(t.correction==='manual')w.minutes-=3;
     const fee=(t.correction==='manual'?wage*.05:t.correction==='drone'?wage*.034+.08:.012)*cm;
     const lag=Math.max(0,Math.round(t.latencyDays+(s.latencyExtraDays??0)));
-    if(lag===0){p.record=Math.max(0,p.record+delta);p.lastCorrection=d;this.logCost(w.id,'correction',fee);}
-    else this.pending.push({w:w.id,i,delta,observed:d,due:d+lag,cost:fee});
+    if(lag===0){this.correct(p,delta,d);this.logCost(w.id,'correction',fee);}
+    else this.pending.push({w:w.id,i,delta,observed:d,due:d+lag,cost:fee,correctionAtObservation:p.correctionTotal});
    }
   }
   for(const w of this.w)for(const p of w.products){
@@ -193,7 +208,7 @@ export class Enterprise {
    this.logCost(w.id,'holding',p.stock*p.cost*.00038);
    this.logCost(w.id,'observedHolding',p.record*p.cost*.00038);
   }
-  this.cash+=this.ledger.revenue-prior.revenue-(this.ledger.monitoring-prior.monitoring)-(this.ledger.correction-prior.correction)-(this.ledger.transfer-prior.transfer);
+  this.cash+=this.ledger.revenue-prior.revenue-['monitoring','correction','transfer','holding','shortage','exceptionCost'].reduce((z,k)=>z+this.ledger[k]-prior[k],0);
   this.day++;
  }
  advance(){
@@ -212,7 +227,8 @@ export class Enterprise {
  result(){
   const physical=sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inTransit=sum(this.transit.filter(e=>e.from>=0).map(e=>e.q));
   const conservation=this.units.initial+this.units.inbound+this.units.returned-this.units.sold-this.units.loss-physical-inTransit;
-  return {profit:econ(this.ledger),npv:this.discounted,iri:this.metrics.iri/Math.max(1,this.metrics.skuDays),service:this.metrics.demand?this.metrics.sold/this.metrics.demand:1,
+  const expectedCash=this.initialCash+this.ledger.revenue+this.ledger.salvage-['procurement','monitoring','correction','transfer','holding','shortage','exceptionCost','transition'].reduce((z,k)=>z+this.ledger[k],0);
+  return {profit:econ(this.ledger),npv:this.discounted,cashResidual:this.cash-expectedCash,potentialRevenue:this.ledger.potentialRevenue,iri:this.metrics.iri/Math.max(1,this.metrics.skuDays),service:this.metrics.demand?this.metrics.sold/this.metrics.demand:1,
    cash:this.cash,budget:this.investmentBudget,ledger:this.ledger,metrics:this.metrics,conservation,actions:this.actions,history:this.history,
    warehouseSummary:this.w.map(w=>({id:w.id,profit:econ(this.byWarehouse[w.id]),devices:w.devices.map(devicePublic),recorded:sum(w.products.map(p=>p.record)),physical:sum(w.products.map(p=>p.stock)),capacity:w.capacity,occupied:this.used(w)})),
    provenance:this.profile.calibrationSource,skuPerWarehouse:this.profile.skuPerWarehouse};
@@ -222,7 +238,7 @@ export function runEpisode(profile,policy,options={}){
  const env=new Enterprise(profile,options);policy.begin?.();
  while(env.day<env.days){
   const chosen=[];
-  for(let w=0;w<3;w++){const before=env.observe(w),action=env.act(w,policy.choose(before));chosen.push({before,action});}
+  for(let i=0;i<3;i++){const w=(Math.floor(env.day/env.decisionDays)+i)%3;const before=env.observe(w),action=env.act(w,policy.choose(before));chosen[w]={before,action};}
   const gains=env.advance();
   for(let w=0;w<3;w++)policy.learn?.(chosen[w].before,chosen[w].action,gains[w],env.observe(w),env.day===env.days);
  }
