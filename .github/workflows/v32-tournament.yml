@@ -15,7 +15,7 @@ on:
         default: '10000'
         type: string
       full:
-        description: 'Run distributed tournament after ten-year pilot passes'
+        description: 'Run distributed tournament after ten-year pilot passes (main pushes automatically run full)'
         default: false
         type: boolean
 permissions:
@@ -70,7 +70,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
   train:
-    if: github.event_name == 'workflow_dispatch' && inputs.full == true
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.full == true)
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 345
