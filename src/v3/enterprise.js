@@ -41,7 +41,7 @@ function devicePublic(d){return {id:d.id,kind:d.kind,activeFrom:d.activeFrom,exp
 export class Enterprise {
  constructor(profile,{seed=2026,days=1825,decisionDays=30,scenario={},catalogue=techs}={}){
   this.profile=structuredClone(profile);this.catalogue=catalogue;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
-  this.scenario=scenario;this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
+  this.scenario=scenario;this.coverageCache=new Map();this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
   this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.initialCash=this.cash;this.ledger=zeroLedger();this.period=zeroLedger();
   this.byWarehouse=this.w.map(zeroLedger);this.periodBy=this.w.map(zeroLedger);this.periodOps=this.w.map(()=>({demand:0,sold:0,audits:0}));this.history=[];this.actions=[];this.units={initial:sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inbound:0,sold:0,returned:0,loss:0};
   this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,exceptionCounts:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
@@ -51,7 +51,7 @@ export class Enterprise {
  getTech(id){return this.catalogue.find(t=>t.id===id);}
  expire(w){w.devices=w.devices.filter(a=>a.expires>this.day&&a.age<1095);}
  available(wi){
-  const w=this.w[wi];this.expire(w);const out=['keep']; if(w.devices.length)out.push('remove','frequency_up','frequency_down');
+  const w=this.w[wi];this.expire(w);const out=['keep']; if(w.devices.length){out.push('remove');if(w.devices.some(d=>d.interval>1))out.push('frequency_up');if(w.devices.some(d=>d.interval<90))out.push('frequency_down');}
   for(const t of this.catalogue){const existing=w.devices.find(d=>d.id===t.id);
    if(this.days-this.day>2&&!existing&&w.devices.length<2&&this.investmentBudget>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'trial',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('trial:'+t.id);
    if(this.days-this.day>Math.max(1,Math.ceil(t.capex/5000))&&(!existing||existing.kind==='trial')&&(existing||w.devices.length<2)&&this.investmentBudget>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1)&&this.cash>=deviceCost(t,'install',w.products.length)*(this.scenario.monitoringCostMultiplier??1))out.push('install:'+t.id);
@@ -63,8 +63,8 @@ export class Enterprise {
    skuCount:w.products.length,staff:w.staff,capacity:w.capacity,recordedUnits:sum(w.products.map(p=>p.record)),
    recordedValue:sum(w.products.map(p=>p.record*p.cost)),demandEstimate:sum(w.products.map(p=>p.demand)),meanPrice:avg(w.products.map(p=>p.price)),potentialDailyRevenue:sum(w.products.map(p=>p.demand*p.price)),laborCost:this.profile.laborCost,
    budget:this.investmentBudget,cash:this.cash,initialBudget:this.profile.budget,devices:w.devices.map(devicePublic),
-   auditedError:w.knownSamples?w.knownError/w.knownSamples:null,auditSamples:w.knownSamples,service:w.last.service,
-   lastProfit:w.last.profit,lastSales:w.last.sales,lastAudits:w.last.audits,actions:this.available(wi)};
+   auditedError:w.knownSamples?w.knownError/w.knownSamples:null,auditSamples:w.knownSamples,auditTotal:w.knownError,service:w.last.service,
+   lastProfit:w.last.profit,lastSales:w.last.sales,lastAudits:w.last.audits,lastPeriodDays:w.last.periodDays||0,actions:this.available(wi)};
  }
  act(wi,action){
   const w=this.w[wi];if(!this.available(wi).includes(action)){this.metrics.rejected++;action='keep';}
@@ -103,7 +103,7 @@ export class Enterprise {
   });
  }
  correct(p,delta,observed){const before=p.record;p.record=Math.max(0,p.record+delta);p.correctionTotal+=p.record-before;p.lastCorrection=Math.max(p.lastCorrection,observed);}
- covered(w,t){const c=clamp(t.coverage*(this.scenario.coverageMultiplier??1),0,1),zones=[...new Set(w.products.map(p=>p.zone))].sort((a,b)=>draw(this.seed,this.profile.id,w.id,a,t.id,'coverage')-draw(this.seed,this.profile.id,w.id,b,t.id,'coverage'));return new Set(zones.slice(0,Math.round(zones.length*c)));}
+ covered(w,t){const key=w.id+'|'+t.id;if(this.coverageCache.has(key))return this.coverageCache.get(key);const c=clamp(t.coverage*(this.scenario.coverageMultiplier??1),0,1),zones=[...new Set(w.products.map(p=>p.zone))].sort((a,b)=>draw(this.seed,this.profile.id,w.id,a,t.id,'coverage')-draw(this.seed,this.profile.id,w.id,b,t.id,'coverage'));const out=new Set(zones.slice(0,Math.round(zones.length*c)));this.coverageCache.set(key,out);return out;}
  step(){
   if(this.day>=this.days)return;
   const d=this.day,m=this.metrics,s=this.scenario,prior={...this.ledger};
@@ -123,7 +123,7 @@ export class Enterprise {
     p.stock-=sold;this.units.sold+=sold;m.sold+=sold;m.demand+=demand;w.today.sold+=sold;w.today.demand+=demand;this.periodOps[w.id].sold+=sold;this.periodOps[w.id].demand+=demand;
     if(missing)m.stockoutDays++;
     this.logCost(w.id,'revenue',sold*p.price);this.logCost(w.id,'cogs',sold*p.cost);this.logCost(w.id,'shortage',missing*(.12*p.price+1.4)*(this.shock(w.id,i,'customerClass')<w.customerMix[0]?1:1.6)*(s.shortageMultiplier??1));
-    const prevention=w.devices.filter(a=>a.activeFrom<=d).reduce((z,a)=>{const t=this.getTech(a.id);return z+(t&&eligible(t,p)&&this.covered(w,t).has(p.zone)?(t.prevention||0):0);},0);
+    const prevention=w.devices.filter(a=>a.activeFrom<=d).reduce((z,a)=>{const t=this.getTech(a.id);return z+(t?.prevention&&eligible(t,p)&&this.covered(w,t).has(p.zone)?t.prevention:0);},0);
     const er=clamp(w.errorRate*(s.errorMultiplier??1)*(1-Math.min(.9,prevention)),0,1);
     if(this.shock(w.id,i,'transaction')<er){p.record-=Math.round(sold*(this.shock(w.id,i,'errorSign')<.7?0:1.5));m.transactionErrors++;}else p.record-=sold;
     // Different causes have independent draws; hidden discrepancies never enter agent observations directly.
@@ -218,7 +218,7 @@ export class Enterprise {
   // Cash is settled daily; technology capital is deducted when the action is executed.
   const gains=this.periodBy.map(observedEcon);
   for(const w of this.w){
-   const l=this.periodBy[w.id];w.last={sales:l.revenue,service:this.periodOps[w.id].demand?this.periodOps[w.id].sold/this.periodOps[w.id].demand:1,profit:gains[w.id],audits:this.periodOps[w.id].audits,discrepancy:w.knownSamples?w.knownError/w.knownSamples:0};
+   const l=this.periodBy[w.id];w.last={sales:l.revenue,service:this.periodOps[w.id].demand?this.periodOps[w.id].sold/this.periodOps[w.id].demand:1,profit:gains[w.id],audits:this.periodOps[w.id].audits,discrepancy:w.knownSamples?w.knownError/w.knownSamples:0,periodDays:this.day-start};
   }
   const score=econ(this.period);this.discounted+=score/Math.pow(1.08,start/365);
   this.history.push({day:this.day,profit:score,cumulative:econ(this.ledger),cash:this.cash,budget:this.investmentBudget,iri:this.metrics.iri/Math.max(1,this.metrics.skuDays),technologies:this.w.map(w=>w.devices.map(d=>d.id)),observations:this.w.map(w=>({...w.last}))});

@@ -7,7 +7,7 @@ export const SCENARIOS=[
  {id:'high_iri',errorMultiplier:2},{id:'labor_cost',laborMultiplier:5},{id:'low_error',errorMultiplier:.2},
  {id:'coverage',coverageMultiplier:.5},{id:'equipment_cost',monitoringCostMultiplier:6}
 ];
-export const cohort=(n,seed,split)=>generateCalibratedCompanies(n,seed).filter(c=>c.split===split);
+export const cohort=(n,seed,split)=>generateCalibratedCompanies(n,seed).filter(c=>c.split===split).map(c=>({...c,id:'S'+seed+'-'+c.id}));
 export function profile(c,sku,calibration,split){
  const data=calibration?.splits?.[split]||null;
  return makeProfile(c,{sku,calibration:data?{...data,source:calibration.source}:null});
@@ -57,7 +57,7 @@ export async function trainAcross(firms,method,opts={},progress=()=>{}){
  // Evolution is a real small evolutionary search using disjoint training firms only.
  if(method==='evolution'||method==='static'){
   const candidates=Array.from({length:8},(_,i)=>({weights:i===0?[1,1,1,1]:newWeights(opts.seed+i),score:0}));
-  const sample=firms.slice(0,Math.min(24,firms.length));
+  const sample=[...firms].sort((a,b)=>hashInt(a.id+'|evo')-hashInt(b.id+'|evo')).slice(0,Math.min(24,firms.length));
   for(let g=0;g<3;g++){
    for(const c of candidates){let score=0;for(const f of sample){const r=evaluate(f,method,c,{...opts,split:'train',adapt:false});score+=r.gain;}c.score=score/sample.length;}
    candidates.sort((a,b)=>b.score-a.score);
