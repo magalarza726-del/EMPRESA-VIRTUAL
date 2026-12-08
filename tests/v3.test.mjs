@@ -41,7 +41,7 @@ test('paired demand schedule independent of technology; deterministic replay',()
 test('coverage multiplier applies to rotating audits and fixed technology',()=>{
  for(const id of ['cycle','cam_fixed']){
   const f=p(),cat=CATALOGUE.map(t=>t.id===id?{...t,coverage:1,frequencyDays:1}:t);
-  const execute=m=>{const e=new Enterprise(f,{...opts,days:15,catalogue:cat,scenario:{coverageMultiplier:m}});e.act(0,'install:'+id);e.advance();const m=e.result().metrics;return m.audits-m.exceptionCounts;};
+  const execute=m=>{const e=new Enterprise(f,{...opts,days:15,catalogue:cat,scenario:{coverageMultiplier:m}});e.act(0,'install:'+id);e.advance();const metrics=e.result().metrics;return metrics.audits-metrics.exceptionCounts;};
   const full=execute(1),half=execute(.5),zero=execute(0);assert.ok(full>half&&half>zero,id+' coverage: '+[full,half,zero].join('/'));assert.equal(zero,0);
  }
 });
