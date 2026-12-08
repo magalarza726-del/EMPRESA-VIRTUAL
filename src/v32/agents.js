@@ -23,9 +23,10 @@ function techStats(t,o){const visits=365/Math.max(1,t.frequencyDays),hits=o.skuC
  efficiency:(o.compatible?.[t.id]??1)*t.coverage*t.accuracy*Math.min(1,7/t.frequencyDays)/(1+t.latencyDays)*(t.correction==='none'?.3:1)};}
 function activeStats(o){return o.devices.reduce((a,d)=>{const t=tech.get(d.id);if(!t)return a;const x=techStats({...t,frequencyDays:d.interval},o);return {minutes:a.minutes+x.minutes,opex:a.opex+x.opex,efficiency:Math.max(a.efficiency,x.efficiency)};},{minutes:0,opex:0,efficiency:0});}
 export function createPolicy(method,{model={},seed=2026,training=false,adapt=true}={}){
+ if(method.startsWith('combo_')){const ids=method.slice(6).split('+');if(ids.length!==2||new Set(ids).size!==2||ids.some(id=>!tech.has(id)))throw Error('Invalid combination');return {choose:o=>ids.map(id=>'install:'+id).find(action=>o.actions.includes(action))||'keep'};}
  if(method.startsWith('tech_')){const id=method.slice(5);return {choose:o=>!o.devices.length&&o.actions.includes('install:'+id)?'install:'+id:'keep'};}
  if(!method.startsWith('business_')){const p=old(method,{model,seed,training,adapt});return {...p,choose:o=>p.choose({...o,actions:o.actions.filter(a=>!['hire','release','train_staff','overtime_on','overtime_off','outsource_on','outsource_off','reserve_up','reserve_down'].includes(a))})};}
- const control=method==='business_adaptive_hronly'?'hronly':method==='business_adaptive_cycle'?'cycle':null;const name=control?'adaptive':method.slice(9),persona=PERSONAS[name];if(!persona)throw Error('Unknown persona '+name);
+ const control=method==='business_adaptive_hronly'?'hronly':method==='business_adaptive_cycle'?'cycle':null;const name=control?'adaptive':method.slice(9),basePersona=PERSONAS[name],persona=basePersona?{...basePersona,explore:clamp(basePersona.explore*(model.explorationMultiplier??1),0,.5),trialLimit:model.trialLimit??basePersona.trialLimit}:null;if(!persona)throw Error('Unknown persona '+name);
  const rng=random(seed),global=model.table||{},local={},memory={},backend=model.backend||'contextual';if(!BACKENDS.includes(backend))throw Error('Unknown learning backend');
  const state=w=>memory[w]||(memory[w]={trials:new Set(),evidence:{},lastTrial:-1e9,lastChange:-1e9,regrets:0,successes:0});
  function plan(o,a,m){
@@ -64,7 +65,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   return {action:a,score,upfront,forecast,low:forecast-uncertainty*annuity,high:forecast+uncertainty*annuity,reason};
  }
  function choose(o){
-  const m=state(o.warehouse);if(control==='cycle'&&!o.devices.length&&o.actions.includes('install:cycle'))return {action:'install:cycle',persona:name,reason:'Control: conteo cíclico fijo, gestión laboral adaptativa',forecast:0};const eligible=o.actions.filter(a=>{const [kind,id]=a.split(':');if(control&&(['trial','install','remove','frequency_up','frequency_down'].includes(kind)))return false;
+  const m=state(o.warehouse);if(!control&&o.day===0&&o.actions.includes('install:cycle')&&rng()<(model.startingCycleProbability??0))return {action:'install:cycle',persona:name,backend,reason:'Prior inicial de conteo cíclico configurado para sensibilidad',forecast:0};if(control==='cycle'&&!o.devices.length&&o.actions.includes('install:cycle'))return {action:'install:cycle',persona:name,reason:'Control: conteo cíclico fijo, gestión laboral adaptativa',forecast:0};const eligible=o.actions.filter(a=>{const [kind,id]=a.split(':');if(control&&(['trial','install','remove','frequency_up','frequency_down'].includes(kind)))return false;
    if(kind==='trial')return o.horizon-o.day>=90&&o.day-m.lastTrial>=60&&m.trials.size<persona.trialLimit&&!m.trials.has(id);
    if(kind==='install'&&tech.get(id)?.capex>1500)return m.evidence[id]?.reward>0||['innovator','financial','adaptive'].includes(name);
    if(['hire','release','train_staff','remove','frequency_up','frequency_down','reserve_up','reserve_down'].includes(a))return o.day-m.lastChange>=60;
@@ -83,7 +84,7 @@ export function createPolicy(method,{model={},seed=2026,training=false,adapt=tru
   const [kind,id]=a.split(':');if(kind==='trial'){m.trials.add(id);m.lastTrial=before.day;m.evidence[id]={reward:improvement,service:after.service-before.service,day:before.day};}
   if(a!=='keep'){m.lastChange=before.day;if(improvement<0)m.regrets++;else m.successes++;}
  }
- return {choose,learn,begin(){for(const x of [local,memory])for(const k of Object.keys(x))delete x[k];},exportModel(){return {method,version:VERSION,backend,table:global,weights:model.weights||[1,1,1,1]};}};
+ return {choose,learn,begin(){for(const x of [local,memory])for(const k of Object.keys(x))delete x[k];},exportModel(){return {method,version:VERSION,backend,explorationMultiplier:model.explorationMultiplier??1,startingCycleProbability:model.startingCycleProbability??0,trialLimit:model.trialLimit??null,table:global,weights:model.weights||[1,1,1,1]};}};
 }
 export function combineModels(models,method){
  const table={},weights=[0,0,0,0],backend=models[0]?.backend||'contextual';if(models.some(m=>(m.backend||'contextual')!==backend))throw Error('Mixed learning backends');for(const model of models){for(let i=0;i<4;i++)weights[i]+=(model.weights?.[i]??1)/models.length;
