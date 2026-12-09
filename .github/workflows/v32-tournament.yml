@@ -20,6 +20,7 @@ on:
         type: boolean
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: v32-business-${{ github.ref }}
   cancel-in-progress: false
@@ -28,6 +29,7 @@ env:
   SEED: '2042'
 jobs:
   verify:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip-v32-tournament]')
     name: Validate code, calibration and real ten-year pilot
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -284,33 +286,24 @@ jobs:
     needs: [reference, technologies, stress]
     runs-on: ubuntu-latest
     timeout-minutes: 345
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: v32-calibration
-      - uses: actions/download-artifact@v4
-        with:
-          name: v32-frozen-selection
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: v32-data-*
-          path: data
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        if: fromJSON(env.N) <= 100
-        with:
-          pattern: v32-full-*
-          path: annual-parts
-          merge-multiple: true
+      - name: Recover exact artifact inventory and all compact results
+        run: |
+          extra=()
+          if [ "$N" -le 100 ]; then extra=(--download-full); fi
+          python3 scripts/recover-v32-artifacts.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --companies "$N" --out recovered "${extra[@]}"
       - name: Audit coverage and create two reports
         run: |
           extra=()
-          if [ "$N" -le 100 ]; then extra=(--full-input annual-parts); fi
-          node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$SEED" --calibration v32-calibration.json --selection selection.json --input data --out report "${extra[@]}"
+          if [ "$N" -le 100 ]; then extra=(--full-input recovered/annual-parts); fi
+          node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$SEED" --calibration recovered/v32-calibration.json --selection recovered/selection.json --input recovered/data --out report --source-run "$GITHUB_RUN_ID" "${extra[@]}"
+          cp recovered/source-artifacts.json report/
       - uses: actions/upload-artifact@v4
         with:
           name: v32-scientific-summary
@@ -318,6 +311,7 @@ jobs:
             report/SUMMARY.md
             report/summary.json
             report/summary.csv
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
@@ -325,6 +319,8 @@ jobs:
           path: |
             report/FULL-REPORT.md
             report/full-annual-manifest.json
+            report/source-artifacts.json
             report/full-annual.csv
             report/full-annual.jsonl
+          if-no-files-found: error
           retention-days: 30
