@@ -1,0 +1,75 @@
+name: Recover V3.2 scientific reports without resimulation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v32-recovery.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Original V3.2 tournament run ID'
+        required: true
+        type: string
+        default: '48072540413'
+      companies:
+        description: 'Original cohort size'
+        required: true
+        type: string
+        default: '10000'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v32-recovery-${{ inputs.source_run || '48072540413' }}
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: ${{ inputs.source_run || '48072540413' }}
+      N: ${{ inputs.companies || '10000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate report engine and recovery program
+        run: |
+          python3 -m py_compile scripts/recover-v32-artifacts.py
+          node --check scripts/v32-tournament.mjs
+          node scripts/v32-smoke.mjs
+      - name: Recover every compact partition and inventory the annual archives
+        run: python3 scripts/recover-v32-artifacts.py --repo "$GITHUB_REPOSITORY" --run "$SOURCE_RUN" --companies "$N" --out recovered
+      - name: Audit all episode keys and regenerate scientific reports
+        run: |
+          seed=$(node -p 'require("./recovered/selection.json").config.seed')
+          node --max-old-space-size=6144 scripts/v32-tournament.mjs --mode report --companies "$N" --seed "$seed" --calibration recovered/v32-calibration.json --selection recovered/selection.json --input recovered/data --out report --source-run "$SOURCE_RUN"
+          cp recovered/source-artifacts.json report/
+          node -e 'const fs=require("fs");const s=require("./report/summary.json"),i=require("./report/source-artifacts.json");if(s.coverage.records!==i.records||s.coverage.years!==i.years||s.coverage.partitions!==i.annualPartitions)throw Error("Recovery coverage mismatch");console.log("REPORT_RECOVERED "+JSON.stringify(s.coverage))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-scientific-summary
+          path: |
+            report/SUMMARY.md
+            report/summary.json
+            report/summary.csv
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v32-complete-annual-report
+          path: |
+            report/FULL-REPORT.md
+            report/full-annual-manifest.json
+            report/source-artifacts.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v32-recovery-audit
+          path: recovered/source-artifacts.json
+          if-no-files-found: warn
+          retention-days: 30
