@@ -104,7 +104,7 @@ async function main(){
   const files=list(input),parts=collect(files,'test'),selection=load(get('selection','selection.json'));assertConfig(selection.config);
   const groups=new Map();for(const p of parts){assertConfig(p.config);const key=p.method+'|'+p.scenario;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(...p.rows);}
   const keys=[...methods.map(m=>m+'|reference'),...SCENARIOS.filter(s=>s.id!=='reference').map(s=>selection.champion+'|'+s.id)];
-  if(groups.size!==keys.length||keys.some(k=>!groups.has(k)))throw Error('Missing scientific groups');
+  if(groups.size!==keys.length||keys.some(k=>!groups.has(k)))throw Error('Scientific group mismatch: missing='+JSON.stringify(keys.filter(k=>!groups.has(k)))+' unexpected='+JSON.stringify([...groups.keys()].filter(k=>!keys.includes(k))));
   const conventional=new Map(groups.get('conventional|reference').map(r=>[r.company+'|'+r.seed,r]));
   const results=[];
   for(const [key,rows] of groups){verifyRows(rows,'test',repeats);const s={key,...summarize(rows)};
@@ -120,7 +120,7 @@ async function main(){
    for(const k of m.keys){if(!required.has(k)||annualSeen.has(k))throw Error('Unexpected annual '+k);annualSeen.add(k);}years+=m.years;}
   if(annualSeen.size!==expected||annualSeen.size!==required.size)throw Error('Incomplete annual coverage');
   const coverage={records:annualSeen.size,years,partitions:manifests.length};
-  const run=process.env.GITHUB_RUN_ID||null;
+  const run=get('source-run',process.env.GITHUB_RUN_ID||null);if(run!==null&&!/^\d+$/.test(String(run)))throw Error('Invalid source run ID');
   write('full-annual-manifest.json',{config,coverage,run,partitions:manifests.map(({keys,config,...p})=>p)});
   const fullDir=get('full-input','');
   if(fullDir){const z=await streamAnnual(list(fullDir).filter(f=>f.endsWith('.jsonl.gz')),expected);if(z.records!==coverage.records||z.years!==coverage.years)throw Error('Combined coverage mismatch');}
