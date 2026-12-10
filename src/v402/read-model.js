@@ -84,7 +84,7 @@ export function verification(e,p,o,policy={}){
   const band=evidence(o,e,p.record,policy);
   // Do not substitute a count estimate for the true count. Ambiguous cases stay unchanged.
   // After two prior deferrals on this SKU, a discrepancy receives a full recount.
-  if(band.uncertain&&(p.readDeferrals??0)<2)return {verification:0,correction:0,targeted:false,defer:true};
+  if(band.uncertain&&Number.isFinite(band.upper)&&(p.readDeferrals??0)<2)return {verification:0,correction:0,targeted:false,defer:true};
  }
  // Any correction from uncertain RFID evidence needs a paid physical recount.
  // The common process is independent of sensor family; legacy rate is isolated.
