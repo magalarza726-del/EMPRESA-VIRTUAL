@@ -1,0 +1,103 @@
+name: V3.5 ten-year knowledge readiness
+on:
+  push:
+    branches: [development/v3.5-ready]
+    paths:
+      - 'src/v35/**'
+      - 'scripts/v35-*.mjs'
+      - 'tests/v35.test.mjs'
+      - '.github/workflows/v35-readiness.yml'
+  workflow_dispatch:
+    inputs:
+      firms_per_shard:
+        description: 'Firms per shard; 21 shards. Exploratory synthetic data only.'
+        default: '1'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: v35-readiness-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  N: ${{ inputs.firms_per_shard || '1' }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate size and source
+        run: |
+          [[ "$N" =~ ^[0-9]+$ ]]
+          (( N >= 1 && N <= 20 ))
+          for f in src/v35/*.js scripts/v35-*.mjs; do node --check "$f"; done
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs
+      - name: Audit all 22 equipment templates under uncertainty
+        run: node scripts/v35-diagnostics.mjs v35-diagnostics
+      - name: Short end-to-end repeated-seed export
+        run: |
+          node scripts/v35-generate.mjs --companies-per-split 1 --start-index 5 --days 30 --repeats 2 --modes random --workforces contract-flex --out v35-smoke
+          node scripts/v34-validate.mjs v35-smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v35-diagnostics
+          path: |
+            v35-diagnostics/
+            v35-smoke/summary.json
+            v35-smoke/DATASET-AUDIT.json
+          if-no-files-found: error
+  dataset:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        split: [train, validation, test]
+        slot: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate full-horizon paired knowledge partition
+        env:
+          SPLIT: ${{ matrix.split }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          arms=(fixed adaptive-common contract-flex)
+          arm="${arms[$(( SLOT % 3 ))]}"
+          node scripts/v35-generate.mjs --companies-per-split "$N" --start-index "$(( SLOT * N ))" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$arm" --out v35-data
+          node scripts/v34-validate.mjs v35-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v35-data-${{ matrix.split }}-${{ matrix.slot }}
+          path: v35-data/
+          if-no-files-found: error
+          retention-days: 30
+  release-audit:
+    needs: dataset
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v35-data-*
+          path: shards
+      - name: Verify all shards and global coverage
+        run: node scripts/v35-aggregate.mjs shards v35-release "$N"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v35-release-audit
+          path: v35-release/
+          if-no-files-found: error
+          retention-days: 30
