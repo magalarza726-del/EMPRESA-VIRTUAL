@@ -39,6 +39,7 @@ export function measurement(e,p,w,draw,accuracyMultiplier=1){
  const q=clamp(detection(e,p,w)*accuracyMultiplier,0,1),grain=unitsPerRead(e,p);
  if(isLocation(e)||passage(e))return {kind:'event-only',measured:null,requiresVerify:false};
  if(['weight','radar','ultrasonic','depth','lidar'].includes(e.family)){
+  if(draw('valid')>=q)return {kind:'quantity-estimate',measured:null,requiresVerify:false,probability:q};
   const rel=e.relativeMeasurementError*(1+p.weightVariation+p.occlusion);
   const measured=Math.max(0,Math.round(p.stock*(1+(2*draw('measure')-1)*rel)));
   return {kind:'quantity-estimate',measured,requiresVerify:measured!==p.record&&rel>0,probability:q};
@@ -47,7 +48,7 @@ export function measurement(e,p,w,draw,accuracyMultiplier=1){
  const tagged=isTag(e)?Math.floor(full*(p.tags[tagKind(e)]??0)):full;
  const hits=binomial(tagged,q,draw),falseHits=binomial(full,e.falsePositiveRate,k=>draw('fp'+k));
  // Incomplete read is evidence, not proof that missing items do not exist. Partial packages need verification.
- const measured=(hits+falseHits)*grain+(grain===1?0:Math.min(remainder,grain-1));
+ const measured=(hits+falseHits)*grain;
  return {kind:'count',measured,requiresVerify:measured!==p.record&&(q<1||tagged<full||grain>1||e.falsePositiveRate>0),probability:q};
 }
 export function correctionEffort(e,p,observation){
@@ -57,10 +58,18 @@ export function correctionEffort(e,p,observation){
 export function selectedProducts(w,s,day,device){
  if(s.id==='none'||(day-device.activeFrom)%s.interval!==0)return [];
  const all=w.products.map((p,i)=>({p,i}));const n=Math.min(all.length,Math.max(0,Math.ceil(all.length*s.fraction)));
- if(s.id==='abc')return all.sort((a,b)=>b.p.demand*b.p.cost-a.p.demand*a.p.cost||a.i-b.i).slice(0,n);
- if(s.id==='adaptive')return all.sort((a,b)=>(b.p.failedPicks||0)-(a.p.failedPicks||0)||(a.p.lastCorrection??-1)-(b.p.lastCorrection??-1)||a.i-b.i).slice(0,n);
+ if(s.id==='abc'){
+  // ABC weighted rotation, including low-priority classes; no permanent exclusion.
+  const ordered=all.sort((a,b)=>b.p.demand*b.p.cost-a.p.demand*a.p.cost||a.i-b.i);
+  const tick=Math.floor((day-device.activeFrom)/s.interval),groups=[ordered.slice(0,Math.ceil(all.length*.2)),ordered.slice(Math.ceil(all.length*.2),Math.ceil(all.length*.5)),ordered.slice(Math.ceil(all.length*.5))];
+  const quotas=[Math.ceil(n*.5),Math.floor(n*.3),Math.max(0,n-Math.ceil(n*.5)-Math.floor(n*.3))];
+  const out=[],seen=new Set();for(let g=0;g<3;g++){const a=groups[g],k=Math.min(a.length,quotas[g]);for(let j=0;j<k;j++){const x=a[(tick*k+j)%a.length];out.push(x);seen.add(x.i);}}
+  for(let j=0;out.length<n&&j<all.length;j++){const x=ordered[(tick+j)%all.length];if(!seen.has(x.i)){out.push(x);seen.add(x.i);}}
+  return out;
+ }
+ if(s.id==='adaptive')return all.sort((a,b)=>(b.p.failedPicks||0)-(a.p.failedPicks||0)||(a.p.lastAudit??-1)-(b.p.lastAudit??-1)||a.i-b.i).slice(0,n);
  const start=(Math.floor((day-device.activeFrom)/s.interval)*n)%Math.max(1,all.length);
  return Array.from({length:n},(_,i)=>all[(i+start)%all.length]);
 }
-export function eventEffect(e,p,w){if(!compatible(e,p,w))return 0;return clamp(detection(e,p,w)*e.availability*e.coverage*Math.max(e.prevention,.45),0,.95);}
-export function locationEffect(e,p,w){if(!['ble','uwb'].includes(e.family)||!compatible(e,p,w))return 0;return clamp(detection(e,p,w)*e.availability*e.coverage/(1+e.locationErrorM),0,.95);}
+export function eventEffect(e,p,w){if(!compatible(e,p,w))return 0;return clamp(detection(e,p,w)*Math.max(e.prevention,.45),0,.95);}
+export function locationEffect(e,p,w){if(!['ble','uwb'].includes(e.family)||!compatible(e,p,w))return 0;return clamp(detection(e,p,w)/(1+e.locationErrorM),0,.95);}
