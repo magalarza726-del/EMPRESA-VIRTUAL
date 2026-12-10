@@ -83,3 +83,23 @@ export function missingReferences(c){
  const refs=new Set(availableEquipment(c.catalogue,c.profile.region).map(e=>e.referenceId));
  return REFERENCES.filter(r=>!refs.has(r.equipmentId)).map(r=>r.id);
 }
+
+export function compactPlans(plans,index){
+ const chosen=new Map(),add=p=>chosen.set(p.id,p);
+ for(const p of plans)if(['keep','remove','pair','mixed'].includes(p.kind))add(p);
+ const groups=new Map();
+ for(const p of plans)if(p.references?.length===1){
+  const k=p.references[0],list=groups.get(k)??[];list.push(p);groups.set(k,list);
+ }
+ for(const [ref,list] of groups){
+  // Preserve the first offer and alternate commercial model when available.
+  const single=list.filter(p=>p.kind==='single'&&p.scope==='single');
+  single.forEach(add);
+  const all=list.find(p=>p.scope==='all');if(all)add(all);
+  const site=list.filter(p=>p.scope==='site');if(site.length)add(site[index%site.length]);
+  const variants=list.filter(p=>['strategy','equal-work'].includes(p.kind));if(variants.length)add(variants[index%variants.length]);
+  const complement=list.find(p=>p.kind==='complement');if(complement)add(complement);
+  if(![...chosen.values()].some(p=>p.references?.includes(ref)&&p.references.length===1))add(list[0]);
+ }
+ return plans.filter(p=>chosen.has(p.id));
+}
