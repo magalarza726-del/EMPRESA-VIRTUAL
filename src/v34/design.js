@@ -2,7 +2,7 @@
 import {generateCompanies,random,hashInt} from '../engine.js';
 import {buildProfile,deployment} from '../v33/profile.js';
 import {referenceEquipment,sampleEquipment,validateEquipment,physicsKey,tagKind,availableEquipment,featureVector,clamp} from '../v33/catalogue.js';
-import {compatible,passage,isFixed as unused} from './helpers.js';
+import {compatible,passage} from '../v33/physics.js';
 export const VERSION='3.4-knowledge';
 export const SPLITS=['train','validation','test'];
 export const MODES=['fixed','random','evidence-informed'];
@@ -15,14 +15,14 @@ const bases=referenceEquipment();
 const keyOf=e=>physicsKey(e);
 const refOf=e=>e.referenceId;
 function check(v,msg){if(!v)throw Error(msg);}
-export function makeCase({seed=34026,split,index,mode='random',calibration=null,anchor=index%6===5}){
+export function makeCase({seed=34026,split,index,mode='random',calibration=null,anchor=index%7>=5}){
  check(SPLITS.includes(split)&&MODES.includes(mode)&&Number.isInteger(index)&&index>=0,'Invalid case');
- const identity=derive(seed,'firm',split,index),rng=random(identity),region=REGIONS[(index+SPLITS.indexOf(split))%REGIONS.length],band=index%6===5?0:index%5;
- const [lo,hi]=BANDS[band],sku=anchor?Math.min(40,lo+10):lo+Math.floor(rng()*(hi-lo+1));
+ const identity=derive(seed,'firm',split,index),rng=random(identity),region=REGIONS[(index+SPLITS.indexOf(split))%REGIONS.length],band=index%7===5?0:index%7===6?4:index%7;
+ const [lo,hi]=BANDS[band],sku=anchor?(band===4?400:Math.min(40,lo+10)):lo+Math.floor(rng()*(hi-lo+1));
  const raw=generateCompanies(1,identity)[0],marketId='market-'+seed+'-'+split+'-'+index+'-'+mode,companyId='V34-'+seed+'-'+split+'-'+index;
  const high=index%5===4;
  const company={...raw,id:companyId,split,region,skuCount:sku,skuBand:band,populationWeight:1,
-  budget:anchor?2000000:Math.round(raw.budget*(high?4:.7+2*rng())),
+  scale:anchor&&band===4?'Grande':raw.scale,demandIndex:anchor&&band===4?6:raw.demandIndex,budget:anchor?2000000:Math.round(raw.budget*(high?4:.7+2*rng())),
   laborCost:anchor?20:Math.round((3+27*rng())*100)/100,
   initialIri:.02+.16*rng(),renewableBudget:index%2===0,discountRate:.04+.12*rng(),
   workingCapital:undefined,warehouseOverrides:Array.from({length:3},(_,w)=>({rackHeightM:anchor?10:2+10*rng(),routeDistanceM:anchor?180:30+350*rng(),droneAllowed:anchor||rng()>.3,mobileAccess:anchor||rng()>.15,supplierRfidFraction:index%3===0?.8:index%3===1?.2:0,existingTagFraction:0}))};
@@ -53,7 +53,7 @@ export function makeCase({seed=34026,split,index,mode='random',calibration=null,
   if(w){
    const st=passage(old)?'continuous':'cycle';
    w.installed=[{equipmentId:old.id,ageDays:Math.min(365+index*17,old.lifeYears*365-1),strategy:deployment(old.id,st).strategy}];
-   const k=tagKind(old);if(k)for(const x of w.products)if(compatible(old,x,w))x.tags[k]=.95;
+   const k=tagKind(old);if(k)for(const x of w.products)if(compatible(old,x,w))x.tags[k]=1;
    market.push(old);
   }
  }
@@ -78,7 +78,7 @@ export function publicCase(c){
  const p=c.profile,cat=new Map(c.catalogue.map(e=>[e.id,e]));
  return {company:{sector:p.sector,scale:p.scale,region:p.region,sku:p.skuDistinct,budget:p.budget,workingCapital:p.workingCapital??null,wage:p.laborCost,discountRate:p.discountRate,holdingRateDaily:p.holdingRateDaily,shortageRate:p.shortageRate,renewableBudget:!!p.renewableBudget,initialIriEstimate:p.initialIri??null},
   warehouses:p.warehouses.map(w=>({staff:w.staff,capacity:w.capacity,rackHeightM:w.rackHeightM,routeDistanceM:w.routeDistanceM,fixedReadDistanceM:w.fixedReadDistanceM,mobileAccess:w.mobileAccess,droneAllowed:w.droneAllowed,leadTimeDays:w.leadTimeDays,errorRate:w.errorRate,shrinkRate:w.shrinkRate,trainingLevel:w.trainingLevel,reserve:w.reserve,
-   products:w.products.map(x=>({record:x.record,price:x.price,cost:x.cost,demandEstimate:x.demand,cv:x.cv,volume:x.volume,pack:x.pack,palletUnits:x.palletUnits,zone:x.zone,heightM:x.heightM,metalFraction:x.metalFraction,liquidFraction:x.liquidFraction,occlusion:x.occlusion,weightVariation:x.weightVariation,bulk:x.bulk,uniformWeight:x.uniformWeight,regularGeometry:x.regularGeometry,levelMeasurable:x.levelMeasurable,tagFractions:{...x.tags},supplierTagFractions:{...x.supplierTags}})),
+   products:w.products.map(x=>({skuKey:x.skuIndex,record:x.record,price:x.price,cost:x.cost,demandEstimate:x.demand,cv:x.cv,volume:x.volume,pack:x.pack,palletUnits:x.palletUnits,zone:x.zone,heightM:x.heightM,metalFraction:x.metalFraction,liquidFraction:x.liquidFraction,occlusion:x.occlusion,weightVariation:x.weightVariation,bulk:x.bulk,uniformWeight:x.uniformWeight,regularGeometry:x.regularGeometry,levelMeasurable:x.levelMeasurable,tagFractions:{...x.tags},supplierTagFractions:{...x.supplierTags}})),
    installed:w.installed.map(d=>({ageDays:d.ageDays,strategy:d.strategy,equipment:featureVector(cat.get(d.equipmentId))}))})),
   market:c.catalogue.map(e=>({equipment:featureVector(e),available:e.available,erpCompatible:e.erpCompatible,region:e.region}))};
 }
