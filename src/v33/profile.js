@@ -1,4 +1,5 @@
 import {makeProfile as oldProfile} from '../v32/enterprise.js';
+import {compatible} from './physics.js';
 import {hashInt,random} from '../engine.js';
 import {validateEquipment,strategy,clamp,tagKind,availableEquipment} from './catalogue.js';
 const number=(v,name,lo=0,hi=Infinity)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi)throw Error('Invalid '+name);return v;};
@@ -52,7 +53,7 @@ export function validatePlan(profile,items,plan){
  return plan.map((row,i)=>{
   if(!Array.isArray(row)||row.length>3)throw Error('At most three deployments per warehouse in V3.3');
   if(new Set(row.map(x=>x.equipmentId)).size!==row.length)throw Error('Duplicate deployment');
-  return row.map(x=>{const e=catalogue.get(x.equipmentId);if(!e||(!avail.has(e.id)&&!profile.warehouses[i].installed.some(d=>d.equipmentId===e.id)))throw Error('Unavailable equipment '+x.equipmentId);return {equipmentId:e.id,strategy:strategy(x.strategy.id,x.strategy)};});
+  return row.map(x=>{const e=catalogue.get(x.equipmentId);if(!e||(!avail.has(e.id)&&!profile.warehouses[i].installed.some(d=>d.equipmentId===e.id)))throw Error('Unavailable equipment '+x.equipmentId);if(!profile.warehouses[i].installed.some(d=>d.equipmentId===e.id)&&!profile.warehouses[i].products.some(p=>compatible(e,p,profile.warehouses[i])))throw Error('Infeasible transition: no compatible products for '+e.id);return {equipmentId:e.id,strategy:strategy(x.strategy.id,x.strategy)};});
  });
 }
 export const deployment=(equipmentId,id='cycle',overrides={})=>({equipmentId,strategy:strategy(id,overrides)});
