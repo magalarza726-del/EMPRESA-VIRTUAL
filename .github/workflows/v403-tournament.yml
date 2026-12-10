@@ -1,0 +1,270 @@
+name: V4.0.3 corrected selector tournament
+on:
+  push:
+    branches: [development/v4.0.3-retrain]
+    paths:
+      - 'src/v403/**'
+      - 'v403/**'
+      - 'tests/v403.test.mjs'
+      - 'scripts/v403-*.mjs'
+      - '.github/workflows/v403-tournament.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v403-tournament-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Regression tests and corrected dataset smoke
+        run: |
+          for f in src/v403/*.js scripts/v403-*.mjs; do node --check "$f"; done
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs tests/v402.test.mjs tests/v403.test.mjs
+          node scripts/v403-generate.mjs --seed 403026 --companies-per-split 1 --start-index 5 --splits train --days 30 --repeats 2 --modes random --workforces fixed --out v403-smoke
+          node scripts/v34-validate.mjs v403-smoke
+      - name: Predictor regression
+        run: |
+          pip install -r v4/requirements.txt
+          python -m compileall -q v403
+          python v403/test_selector.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-smoke
+          path: v403-smoke/
+          if-no-files-found: error
+  dataset:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - split: train
+            slot: 0
+          - split: train
+            slot: 1
+          - split: train
+            slot: 2
+          - split: train
+            slot: 3
+          - split: train
+            slot: 4
+          - split: train
+            slot: 5
+          - split: train
+            slot: 6
+          - split: train
+            slot: 7
+          - split: train
+            slot: 8
+          - split: train
+            slot: 9
+          - split: train
+            slot: 10
+          - split: train
+            slot: 11
+          - split: train
+            slot: 12
+          - split: train
+            slot: 13
+          - split: train
+            slot: 14
+          - split: train
+            slot: 15
+          - split: train
+            slot: 16
+          - split: train
+            slot: 17
+          - split: train
+            slot: 18
+          - split: train
+            slot: 19
+          - split: train
+            slot: 20
+          - split: train
+            slot: 21
+          - split: train
+            slot: 22
+          - split: train
+            slot: 23
+          - split: train
+            slot: 24
+          - split: train
+            slot: 25
+          - split: train
+            slot: 26
+          - split: train
+            slot: 27
+          - split: train
+            slot: 28
+          - split: train
+            slot: 29
+          - split: train
+            slot: 30
+          - split: train
+            slot: 31
+          - split: train
+            slot: 32
+          - split: train
+            slot: 33
+          - split: train
+            slot: 34
+          - split: train
+            slot: 35
+          - split: train
+            slot: 36
+          - split: train
+            slot: 37
+          - split: train
+            slot: 38
+          - split: train
+            slot: 39
+          - split: train
+            slot: 40
+          - split: train
+            slot: 41
+          - split: validation
+            slot: 0
+          - split: validation
+            slot: 1
+          - split: validation
+            slot: 2
+          - split: validation
+            slot: 3
+          - split: validation
+            slot: 4
+          - split: validation
+            slot: 5
+          - split: validation
+            slot: 6
+          - split: validation
+            slot: 7
+          - split: validation
+            slot: 8
+          - split: validation
+            slot: 9
+          - split: validation
+            slot: 10
+          - split: validation
+            slot: 11
+          - split: validation
+            slot: 12
+          - split: validation
+            slot: 13
+          - split: test
+            slot: 0
+          - split: test
+            slot: 1
+          - split: test
+            slot: 2
+          - split: test
+            slot: 3
+          - split: test
+            slot: 4
+          - split: test
+            slot: 5
+          - split: test
+            slot: 6
+          - split: test
+            slot: 7
+          - split: test
+            slot: 8
+          - split: test
+            slot: 9
+          - split: test
+            slot: 10
+          - split: test
+            slot: 11
+          - split: test
+            slot: 12
+          - split: test
+            slot: 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate corrected paired ten-year data
+        env:
+          SPLIT: ${{ matrix.split }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          arms=(fixed adaptive-common contract-flex)
+          arm="${arms[$(( SLOT % 3 ))]}"
+          node scripts/v403-generate.mjs --seed 403026 --companies-per-split 2 --start-index "$(( SLOT * 2 ))" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$arm" --out v403-data
+          node scripts/v34-validate.mjs v403-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-data-${{ matrix.split }}-${{ matrix.slot }}
+          path: v403-data/
+          if-no-files-found: error
+          retention-days: 30
+  train:
+    needs: dataset
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-train-*
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-validation-*
+          path: shards
+      - name: Train and freeze 16 corrected individual selectors
+        run: python v403/train.py --root shards --out v403-models --seed 403026 --train-shards 42 --validation-shards 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: v403-models/
+          if-no-files-found: error
+          retention-days: 30
+  test:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: v403-models
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-test-*
+          path: shards
+      - name: Independent test with frozen champion
+        run: python v403/evaluate.py --root shards --models v403-models --out v403-results --test-shards 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-independent-results
+          path: v403-results/
+          if-no-files-found: error
+          retention-days: 30
