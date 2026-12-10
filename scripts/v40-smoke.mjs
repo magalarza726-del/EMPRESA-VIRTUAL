@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {makeCase} from '../src/v35/design.js';
+import {prepare} from './v40-prepare.mjs';
+const c=makeCase({seed:40026,split:'train',index:5,mode:'random'});
+const p=structuredClone(c.profile);
+for(const w of p.warehouses)w.capacity=Math.max(w.capacity,w.products.reduce((s,x)=>s+x.record*x.volume,0)*1.2);
+const input={company:p,catalogue:c.catalogue,workforce:'fixed'};
+const a=prepare(input);assert.ok(a.candidates.length>1);assert.equal(a.candidates.filter(x=>x.kind==='keep').length,1);
+for(const w of input.company.warehouses)for(const x of w.products)x.stock=999999;
+assert.deepEqual(a,prepare(input));
+for(const row of a.candidates)assert.ok(row.features.every(w=>w.every(x=>!('id' in x.equipment)&&!('name' in x.equipment))));
+console.log('V40_PREPARE_OK',a.candidates.length,a.excluded.length);
