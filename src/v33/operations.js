@@ -21,11 +21,11 @@ export function tagReceipt(env,w,p,q,oldStock,incoming){
 export function passageEffect(env,w,p,units){
  if(!units)return 0;let remaining=1;
  for(const d of active(env,w)){const t=env.getTech(d.id);if(!passage(t)||!covered(env,w,t,p)||!compatible(t,p,w))continue;
-  const n=Math.ceil(units/unitsPerRead(t,p));env.metrics.passageReads+=n;env.logCost(w.id,'monitoring',n*t.scanPrice);
+  const n=Math.ceil(units/unitsPerRead(t,p));env.metrics.passageReads+=n;env.logCost(w.id,'monitoring',n*t.scanPrice*(env.scenario.monitoringCostMultiplier??1));
   remaining*=1-eventEffect(t,p,w)*(tagKind(t)?p.tags[tagKind(t)]??0:1);
  }return 1-remaining;
 }
-export function misplacementMultiplier(env,w,p){return active(env,w).reduce((v,a)=>v*(1-locationEffect(env.getTech(a.id),p,w)),1);}
+export function misplacementMultiplier(env,w,p){return active(env,w).reduce((v,a)=>v*(1-(covered(env,w,env.getTech(a.id),p)?locationEffect(env.getTech(a.id),p,w)*(p.tags[tagKind(env.getTech(a.id))]??0):0)),1);}
 export function prepareDay(env,w){
  const d=env.day,s=env.scenario;
  if(env.workforce==='flexible'){w.overtime=(w.last.laborUnserved||0)>0?120:0;w.external=0;}
@@ -50,7 +50,7 @@ export function count(env,w,a){
   const r=k=>env.shock(w.id,i,'measure:'+t.family+'|'+t.platform+'|'+k),observed=measurement(t,p,w,r,s.accuracyMultiplier??1);
   if(observed.measured===null){m.skippedAudits++;continue;}
   const effort=correctionEffort(t,p,observed);m.audits++;w.today.audits++;env.periodOps[w.id].audits++;
-  w.knownError+=Math.abs(observed.measured-p.record);w.knownSamples++;
+  w.knownError+=Math.abs(observed.measured-p.record);w.knownSamples++;p.lastAudit=d;
   if(observed.measured===p.record)continue;
   let measured=observed.measured;
   if(effort.verification>0){
