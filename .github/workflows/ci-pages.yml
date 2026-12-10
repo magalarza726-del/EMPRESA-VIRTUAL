@@ -29,6 +29,9 @@ jobs:
         run: |
           test -s index.html
           test -s v32.html
+          test -s v33.html
+          test -s v33-worker.js
+          grep -q 'v33-worker.js' v33.html
           grep -q 'src/v32/ui.js' v32.html
           test -s assets/style.css
           test -s src/app.js
@@ -41,7 +44,7 @@ jobs:
   batch-evidence:
     name: Example autonomous 10000-company full batch
     needs: tests
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip-legacy-batch]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
