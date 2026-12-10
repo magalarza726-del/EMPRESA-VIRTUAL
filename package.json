@@ -1,12 +1,12 @@
 {
   "name": "empresa-virtual-irl",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "private": true,
   "type": "module",
   "description": "Local-first inventory record inaccuracy research simulator",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/calibration.js && node --check src/evidence.js && node --check src/statistics.js && node --check src/pdf.js && node --check src/technology-trials.js && node --check src/catalog.js && node --check src/engine.js && node --check src/selection.js && node --check src/trainer.js && node --check src/batch.js && node --check src/worker.js && node --check src/data.js && node --check src/app.js && node --check scripts/train.mjs && node --check scripts/mega-stress.mjs && node --check scripts/mega-report.mjs && node --check src/v3/enterprise.js && node --check src/v3/agents.js && node --check src/v3/experiment.js && node --check src/v3/ui.js && node --check src/v3/worker.js && node --check scripts/v3-tournament.mjs && node --check src/v32/enterprise.js && node --check src/v32/agents.js && node --check src/v32/experiment.js && node --check src/v32/ui.js && node --check src/v32/browser-worker.js && node --check scripts/v32-tournament.mjs && node --check scripts/v32-sensitivity.mjs && node --check scripts/v32-smoke.mjs && node --check src/v33/catalogue.js && node --check src/v33/profile.js && node --check src/v33/physics.js && node --check src/v33/operations.js && node --check src/v33/transition.js && node --check src/v33/enterprise.js && node --check src/v33/experiment.js && node --check scripts/v33-audit.mjs && node --check v33-worker.js",
+    "check": "node --check src/calibration.js && node --check src/evidence.js && node --check src/statistics.js && node --check src/pdf.js && node --check src/technology-trials.js && node --check src/catalog.js && node --check src/engine.js && node --check src/selection.js && node --check src/trainer.js && node --check src/batch.js && node --check src/worker.js && node --check src/data.js && node --check src/app.js && node --check scripts/train.mjs && node --check scripts/mega-stress.mjs && node --check scripts/mega-report.mjs && node --check src/v3/enterprise.js && node --check src/v3/agents.js && node --check src/v3/experiment.js && node --check src/v3/ui.js && node --check src/v3/worker.js && node --check scripts/v3-tournament.mjs && node --check src/v32/enterprise.js && node --check src/v32/agents.js && node --check src/v32/experiment.js && node --check src/v32/ui.js && node --check src/v32/browser-worker.js && node --check scripts/v32-tournament.mjs && node --check scripts/v32-sensitivity.mjs && node --check scripts/v32-smoke.mjs && node --check src/v33/catalogue.js && node --check src/v33/profile.js && node --check src/v33/physics.js && node --check src/v33/operations.js && node --check src/v33/transition.js && node --check src/v33/enterprise.js && node --check src/v33/experiment.js && node --check scripts/v33-audit.mjs && node --check v33-worker.js && node --check src/v34/design.js && node --check src/v34/plans.js && node --check src/v34/evaluate.js && node --check scripts/v34-generate.mjs && node --check scripts/v34-validate.mjs",
     "serve": "python3 -m http.server 8080",
     "batch": "node scripts/train.mjs",
     "batch:auto": "node scripts/train.mjs --mode auto --generations 5 --scenarios 10 --days 60 --sku 24 --companies 10000 --output auto-10000.json",
@@ -15,7 +15,9 @@
     "v3:pilot": "node scripts/v3-tournament.mjs --mode pilot --companies 100 --days 90 --sku 6",
     "v32:pilot": "node scripts/v32-tournament.mjs --mode pilot --companies 10 --days 3650",
     "v32:sensitivity": "node scripts/v32-sensitivity.mjs",
-    "v33:audit": "node scripts/v33-audit.mjs v33-audit"
+    "v33:audit": "node scripts/v33-audit.mjs v33-audit",
+    "v34:pilot": "node scripts/v34-generate.mjs --companies-per-split 7 --days 30 --out v34-pilot",
+    "v34:validate": "node scripts/v34-validate.mjs v34-pilot"
   },
   "engines": {
     "node": ">=20"
