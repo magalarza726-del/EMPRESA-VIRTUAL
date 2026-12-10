@@ -1,0 +1,69 @@
+{
+  "version": "3.4-knowledge",
+  "status": "preliminary contrast, no industrial calibration",
+  "base": "data/v33-evidence.json",
+  "anchors": [
+    {
+      "url": "https://news.uark.edu/articles/14256/new-study-shows-rfid-significantly-improves-item-level-inventory-accuracy",
+      "type": "university field-study report",
+      "context": "apparel retail; reported throughput includes actual count process",
+      "values": [
+        {
+          "field": "processItemsPerHour",
+          "method": "RFID",
+          "value": 4767
+        },
+        {
+          "field": "processItemsPerHour",
+          "method": "barcode",
+          "value": 209
+        }
+      ],
+      "use": "external comparison; do not equate with sensor reads/s or force a universal speed ratio"
+    },
+    {
+      "url": "https://www.jiem.org/index.php/jiem/article/view/6446",
+      "type": "peer-reviewed experimental study",
+      "context": "drone RFID factorial experiment",
+      "use": "warehouse rack levels, drone speed and label placement affect duration and read accuracy; retain conditional physics and uncertainty"
+    },
+    {
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6566655/",
+      "type": "peer-reviewed prototype",
+      "context": "UAV tags and signal strength",
+      "use": "location and unique tag detection are different from count of all loose units"
+    },
+    {
+      "url": "https://www.dexory.com/en-us/solutions",
+      "type": "manufacturer nominal claim",
+      "context": "ground robots, not drones",
+      "values": [
+        {
+          "field": "advertisedLocationsPerHour",
+          "value": 10000,
+          "qualifier": "over; locations not units"
+        },
+        {
+          "field": "rackHeightFt",
+          "value": 46,
+          "qualifier": "up to"
+        }
+      ],
+      "use": "supports geometry and subscription-based alternatives; no conversion to unit counting rate"
+    },
+    {
+      "url": "https://www.dexory.com/en-us",
+      "type": "manufacturer",
+      "context": "subscription-based warehouse solution",
+      "use": "license/lease and integration cost cannot be inferred from hardware purchase price"
+    }
+  ],
+  "requiredMeasurements": [
+    "actual unique read throughput at equal coverage and service",
+    "per-unit/case/pallet tagging and recurrent cost",
+    "false positive and missed reads by material and rack geometry",
+    "maintenance, integration, licenses, training and supplier quotes",
+    "workforce shifts and effective labor savings"
+  ],
+  "policy": "Do not treat nominal specifications as measured process rates. No automatic calibration of all 22 templates. All unresolved priors remain synthetic and subject to sensitivity."
+}
