@@ -26,7 +26,7 @@ export function quoteTransition(w,desired,catalogue,{day=0,forceRenew=[]}={}){
  const removal=sum(remove.map(d=>catalogue.get(d.id).removalCost));
  const salvage=sum(remove.map(d=>{const e=catalogue.get(d.id);return e.price*e.salvageFraction*Math.max(0,1-d.age/(e.lifeYears*365));}));
  const tagCost=sum(tagLines.map(x=>x.cost)),tagMinutes=sum(tagLines.map(x=>x.minutes));
- const downtime=install.length?Math.max(...install.map(d=>catalogue.get(d.equipmentId).installDays),Math.ceil((hours*60+tagMinutes)/(480*w.staff))):0;
+ const downtime=install.length?Math.ceil(Math.max(...install.map(d=>catalogue.get(d.equipmentId).installDays),(hours*60+tagMinutes)/(480*w.staff))):0;
  return {day,install,remove,hardware,tuition,hours,removal,salvage,tagCost,tagMinutes,tagLines,downtime,net:hardware+tuition+removal+tagCost-salvage};
 }
 export function initializeAssets(env){
@@ -49,7 +49,7 @@ export function applyPlan(env,wi,desired,{forceRenew=[],strict=true}={}){
  const pv=-q.net/Math.pow(1+env.profile.discountRate,env.day/365);
  env.discounted+=pv;env.yearNpv+=pv;env.cashFlowNpv+=pv;env.yearCashNpv+=pv;
  w.trainingRemaining+=q.hours*60+q.tagMinutes;
- for(const t of q.tagLines)w.products[t.index].tags[t.kind]=1;
+ for(const t of q.tagLines){w.products[t.index].tags[t.kind]=1;env.metrics.tagUnits+=t.count;env.metrics.tagCost+=t.cost;}
  w.devices=w.devices.filter(d=>!removeIds.has(d.id));
  for(const d of desired){const old=w.devices.find(a=>a.id===d.equipmentId);
   if(old){if(old.strategy.id!==d.strategy.id||old.strategy.interval!==d.strategy.interval||old.strategy.fraction!==d.strategy.fraction){old.strategy={...d.strategy};old.interval=d.strategy.interval;}}
