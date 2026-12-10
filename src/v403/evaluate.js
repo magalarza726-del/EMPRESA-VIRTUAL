@@ -14,6 +14,7 @@ export function outcome(v){
 }
 export function evaluateCase(c,candidates,{days=3650,repeats=2,workforce='fixed',writeCase=()=>{},writeCandidate=()=>{},writeOutcome=()=>{},writeAnnual=()=>{}}={}){
  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(repeats)||repeats<1||repeats>10)throw Error('Invalid evaluation controls');
+ if(new Set(candidates.map(p=>p.id)).size!==candidates.length||candidates.filter(p=>p.kind==='keep'&&p.readPolicy==='R2').length!==1)throw Error('Duplicate candidates or invalid keep baseline');
  const group=c.marketId+'|'+workforce+'|'+days,base=keepPlan(c.profile);
  writeCase({group,split:c.split,companyId:c.companyId,marketId:c.marketId,stratum:c.stratum,state:c.state,mode:c.mode,band:c.band,source:c.calibrationSource,workforce,days,repeats,features:{...publicCase(c),decisionContext:{workforce,days}}});
  const output=new Map(candidates.map(p=>[p.id,[]]));
