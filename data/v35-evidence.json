@@ -1,0 +1,37 @@
+{
+  "version": "3.5-ready",
+  "status": "evidence-supported model structure, uncalibrated numeric priors",
+  "sources": [
+    {
+      "url": "https://www.sciencedirect.com/science/article/pii/S0377221714000915",
+      "title": "Evaluation of cycle-count policies for supply chains with inventory inaccuracy and implications on RFID investments",
+      "use": "count allocation depends on error rates, counting costs and supply chain stage; economic evaluation must include labor and investment"
+    },
+    {
+      "url": "https://onlinelibrary.wiley.com/doi/10.1016/j.jom.2015.07.006",
+      "title": "Inventory record inaccuracy: Causes and labor effects",
+      "use": "labor availability and IRI interact; paid labor hours and productivity are not interchangeable"
+    },
+    {
+      "url": "https://doi.org/10.1590/0103-6513.20220077",
+      "title": "The impacts of inventory record inaccuracy and cycle counting on distribution center performance",
+      "use": "IRI interacts with picking productivity, lost sales and capacity; include ERP constraints and labor capacity"
+    },
+    {
+      "url": "https://www.jiem.org/index.php/jiem/article/view/6446",
+      "title": "Investigation of operational parameters that affect the use of drones in goods' stock count process",
+      "use": "rack levels, tag placement and speed affect accuracy and stock-count completion time"
+    },
+    {
+      "url": "https://air.unipr.it/handle/11381/2801911",
+      "title": "The impact of RFID technologies on inventory accuracy in the apparel retailing: Evidence from the field",
+      "use": "context-specific field comparison of RFID and barcode accuracy"
+    },
+    {
+      "url": "https://www.sciencedirect.com/science/article/pii/S0360835223001134",
+      "title": "A quantitative analysis of inaccuracy inventory reducing in multi-period mode: Comparison between RFID and inventory counting",
+      "use": "tag and counting costs influence profitability; strategy and sensor cannot be treated as identical"
+    }
+  ],
+  "priorPolicy": "No numeric calibration inferred from abstracts. 13 sensitivity settings reflect engineering uncertainty and not statistical confidence intervals. Source prices and measured rates remain separately documented in V3.3/3.4 evidence. No verified universal LATAM catalogue or full industrial field calibration."
+}
