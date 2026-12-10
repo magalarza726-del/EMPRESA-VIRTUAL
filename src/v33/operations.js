@@ -28,7 +28,7 @@ export function passageEffect(env,w,p,units){
 export function misplacementMultiplier(env,w,p){return active(env,w).reduce((v,a)=>v*(1-(covered(env,w,env.getTech(a.id),p)?locationEffect(env.getTech(a.id),p,w)*(p.tags[tagKind(env.getTech(a.id))]??0):0)),1);}
 export function prepareDay(env,w){
  const d=env.day,s=env.scenario;
- if(env.workforce==='flexible'){w.overtime=(w.last.laborUnserved||0)>0?120:0;w.external=0;}
+ if(['flexible','adaptive-common'].includes(env.workforce)){w.overtime=(w.last.laborUnserved||0)>0?120:0;w.external=0;}
  w.regular=w.staff*480;w.ot=w.overtime*w.staff;w.ext=w.external;w.minutes=w.regular+w.ot+w.ext;
  env.logCost(w.id,'payroll',w.staff*8*env.profile.laborCost*(s.laborMultiplier??1));w.today={demand:0,sold:0,audits:0};
  const train=Math.min(w.trainingRemaining,w.regular);if(train){env.consume(w,train,'training');w.trainingRemaining-=train;}
@@ -36,6 +36,15 @@ export function prepareDay(env,w){
   a.workingToday=env.shock(w.id,0,'availability:'+t.family+'|'+t.platform)<t.availability;
   if(!a.workingToday)a.failures++;env.logCost(w.id,'monitoring',(t.annualMaintenance+t.annualLicense)/365*(s.monitoringCostMultiplier??1));
  }
+ // Allocate only estimated scheduled audit work. Use recorded inventory, not hidden true stock.
+ let estimated=0;
+ for(const a of active(env,w)){const t=env.getTech(a.id);if(passage(t)||['ble','uwb'].includes(t.family))continue;
+  let first=true;for(const {p} of selectedProducts(w,a.strategy,d,a)){if(!compatible(t,p,w)||!covered(env,w,t,p))continue;
+   const tsk=task(t,{...p,stock:p.record},w,{training:w.trainingLevel,first});first=false;
+   estimated+=tsk.operatorMinutes+Math.min(.1,w.knownSamples?w.knownError/w.knownSamples/Math.max(1,p.record):.01)*p.record*t.verifySeconds/60;
+  }
+ }
+ w.plannedAuditReserve=Math.min(w.regular,w.staff*480*w.reserve,estimated);
 }
 export function count(env,w,a){
  const t=env.getTech(a.id),d=env.day,s=env.scenario,m=env.metrics;if(passage(t)||['ble','uwb'].includes(t.family)||a.activeFrom>d||a.workingToday===false)return;
@@ -62,4 +71,21 @@ export function count(env,w,a){
   m.correctionMinutes+=effort.correction;const delta=measured-p.record,lag=Math.max(0,Math.ceil(t.latencyDays+(s.latencyExtraDays??0)));
   if(lag===0)env.correct(p,delta,d);else env.pending.push({w:w.id,i,delta,observed:d,due:d+lag,cost:0,correctionAtObservation:p.correctionTotal});
  }
+}
+
+export function adjustStaff(env,w){
+ // A common, predeclared management policy; no technology ID or future observations.
+ if(env.workforce!=='adaptive-common'||env.day===0||!w.last.periodDays)return;
+ const l=w.last,period=l.periodDays,target=.80;
+ const workload=(l.pickMinutes||0)+(l.auditMinutes||0)+(l.exceptionMinutes||0)+(l.trainingMinutes||0)+(l.laborUnserved||0)*.55/(1+.12*w.trainingLevel);
+ const required=Math.max(1,Math.min(1000,Math.ceil(workload/(period*480*target))));
+ const change=required>w.staff?1:required<w.staff&&workload<period*480*(w.staff-1)*.85?-1:0;
+ if(!change)return;
+ const wage=env.profile.laborCost*(env.scenario.laborMultiplier??1),cost=wage*(change>0?80:40);
+ if(cost>env.cash)return;
+ w.staff+=change;env.cash-=cost;env.logCost(w.id,'hrCost',cost);
+ if(change>0){env.metrics.hires++;w.trainingRemaining+=480;}else env.metrics.releases++;
+ const pv=cost/Math.pow(1+env.profile.discountRate,env.day/365);
+ env.discounted-=pv;env.yearNpv-=pv;env.cashFlowNpv-=pv;env.yearCashNpv-=pv;
+ env.actions.push({day:env.day,warehouse:w.id,action:change>0?'hire_common':'release_common',investment:0,hrCost:cost,staff:w.staff,devices:w.devices.map(d=>d.id)});
 }
