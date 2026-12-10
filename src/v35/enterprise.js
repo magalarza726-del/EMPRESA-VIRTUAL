@@ -3,7 +3,7 @@ import {hashInt,random} from '../engine.js';
 import {referenceEquipment,physicsKey,clamp} from '../v33/catalogue.js';
 import {validatePlan} from '../v33/profile.js';
 import {passage} from '../v33/physics.js';
-import {initializeAssets,applyPlan,renew,terminalValue} from '../v33/transition.js';
+import {initializeAssets,applyPlan,renew,terminalValue} from './transition.js';
 import {active,tagReceipt,passageEffect,misplacementMultiplier,prepareDay,count,adjustStaff,validateLabor} from './operations.js';
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:0;
 const draw=(seed,...key)=>random(hashInt([seed,...key].join('|')))();
@@ -17,7 +17,7 @@ function devicePublic(d){return {id:d.id,strategy:d.strategy,activeFrom:d.active
 export class Enterprise {
  constructor(profile,{seed=2026,days=3650,decisionDays=30,scenario={},catalogue=referenceEquipment(),plan,workforce='fixed'}={}){
   if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(decisionDays)||decisionDays<1||!['fixed','flexible','adaptive-common','contract-flex'].includes(workforce))throw Error('Invalid episode controls');this.profile=structuredClone(profile);this.profile.laborPolicy=validateLabor(this.profile);this.catalogue=catalogue.map(e=>({...e}));this.equipment=new Map(this.catalogue.map(e=>[e.id,e]));this.physicalKeys=new Map(this.catalogue.map(e=>[e.id,physicsKey(e)]));this.plan=validatePlan(this.profile,this.catalogue,plan);this.workforce=workforce;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
-  this.scenario=scenario;this.coverageCache=new Map();this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
+  this.scenario=scenario;this.coverageCache=new Map();this.day=0;this.w=this.profile.warehouses;for(const w of this.w)w.shiftMinutes=this.profile.laborPolicy.shiftMinutes;this.transit=[];this.pending=[];
   this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.initialCash=this.cash;this.ledger=zeroLedger();this.period=zeroLedger();
   this.byWarehouse=this.w.map(zeroLedger);this.periodBy=this.w.map(zeroLedger);this.periodOps=this.w.map(()=>({demand:0,sold:0,audits:0}));this.history=[];this.actions=[];this.units={initial:sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inbound:0,sold:0,returned:0,loss:0};
   this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,exceptionCounts:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
