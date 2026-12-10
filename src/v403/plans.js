@@ -30,9 +30,9 @@ export function expandPolicies(plans,catalogue){
  const output=[];
  for(const p of plans){
   // One common keep reference; changing policy on unchanged installed hardware is a separate candidate.
-  output.push({...p,readPolicy:'R2'});
+  output.push({...p,references:p.references??[],readPolicy:'R2'});
   const hasDirect=p.plan.flat().some(d=>{const e=byId.get(d.equipmentId);return e?.family==='rfid'&&!passage(e)});
-  if(hasDirect)output.push({...p,id:p.id+'-R4',labels:[...p.labels,'R4'],kind:p.kind==='keep'?'policy':p.kind,readPolicy:'R4'});
+  if(hasDirect)output.push({...p,references:p.references??[...new Set(p.plan.flat().map(d=>byId.get(d.equipmentId)?.referenceId).filter(Boolean))],id:p.id+'-R4',labels:[...p.labels,'R4'],kind:p.kind==='keep'?'policy':p.kind,readPolicy:'R4'});
  }
  return output;
 }
