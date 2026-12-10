@@ -26,7 +26,7 @@ export const PLATFORMS=[...new Set(Object.values(MAP).map(x=>x[1]))];
 export const clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
 const fixed=new Set(['portal','shelf','fixed']);
 export const isFixed=e=>fixed.has(e.platform);
-export const isTag=e=>e.family==='rfid'||e.family==='ble'||e.family==='uwb';
+export const isTag=e=>e.family==='rfid'||e.family==='barcode'||e.family==='ble'||e.family==='uwb';
 export const isLocation=e=>['ble','uwb','confirmation'].includes(e.family);
 export const tagKind=e=>isTag(e)?e.family+'|'+e.granularity:null;
 const fields={
@@ -74,7 +74,7 @@ export function sampleEquipment(base,seed,index,{mode='random',region='UNSPECIFI
   for(const k of ['falsePositiveRate','metalPenalty','liquidPenalty','occlusionPenalty','relativeMeasurementError','locationErrorM','prevention'])e[k]=clamp(e[k]*f(.5,1.5),fields[k][0],fields[k][1]);
   for(const k of ['setupMinutes','handlingSeconds','verifySeconds','correctionMinutes','travelMps','autonomyMinutes','rechargeMinutes','operatorFraction','trainingHoursPerWorker','installDays','salvageFraction','latencyDays','tagSeconds'])e[k]=clamp(e[k]*f(.5,1.5),fields[k][0],fields[k][1]);
   // Field evidence is only a conditional anchor; no claim that these distributions are calibrated.
-  if(mode==='evidence-informed'&&e.family==='rfid'&&e.platform==='human'){e.nominalReadsPerSec=f(200,1300);e.effectiveReadsPerSec=Math.min(e.nominalReadsPerSec,f(.4,3));e.rangeM=f(2,29);}
+  if(mode==='evidence-informed'&&e.family==='rfid'&&e.platform==='human'){e.price=f(541,6000);e.nominalReadsPerSec=f(200,1300);e.effectiveReadsPerSec=Math.min(e.nominalReadsPerSec,f(.4,3));e.rangeM=f(2,29);}
  }
  return validateEquipment(e);
 }
