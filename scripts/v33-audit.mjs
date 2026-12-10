@@ -20,7 +20,7 @@ const p=buildProfile(c,{seed}),cat=referenceEquipment(),m=cat.find(x=>x.id==='ma
 const w=p.warehouses[0],sku={...w.products[0],stock:300,record:300,heightM:1,tags:{'rfid|unit':1}};
 const controlled={manual:task(m,sku,w),rfid:task(r,sku,w)};
 const equalWork=[];
-for(const days of [90,3650])for(const workforce of ['fixed','flexible'])for(const e of [m,r]){
+for(const days of [90,3650])for(const workforce of ['fixed','flexible','adaptive-common'])for(const e of [m,r]){
  const row=pairedEvaluation(p,cat,samePlan(p,e.id,'cycle',{interval:7,fraction:.28}),{seed,days,workforce});
  equalWork.push({equipment:e.id,days,workforce,status:row.status,delta:row.delta,iri:row.iri,baseIri:row.baseIri,auditHours:row.metrics?.auditMinutes/60,verificationHours:row.metrics?.verificationMinutes/60,correctionHours:row.metrics?.correctionMinutes/60,tagCost:row.metrics?.tagCost,service:row.service});
 }
