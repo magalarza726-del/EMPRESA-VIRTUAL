@@ -5,13 +5,14 @@ on:
     paths:
       - 'src/v34/**'
       - 'scripts/v34-generate.mjs'
+      - 'scripts/v34-validate.mjs'
       - 'tests/v34.test.mjs'
       - '.github/workflows/v34-audit.yml'
   workflow_dispatch:
     inputs:
       companies_per_split:
         description: 'Exploratory firms per split (not a confirmatory training run)'
-        default: '6'
+        default: '7'
         type: string
       days:
         description: 'Horizon in days'
@@ -31,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      N: ${{ inputs.companies_per_split || '6' }}
+      N: ${{ inputs.companies_per_split || '7' }}
       DAYS: ${{ inputs.days || '30' }}
       REPEATS: ${{ inputs.repeats || '1' }}
     steps:
@@ -41,14 +42,16 @@ jobs:
           node-version: '22'
       - name: Validate source and regressions
         run: |
-          for f in src/v34/*.js scripts/v34-generate.mjs; do node --check "$f"; done
+          for f in src/v34/*.js scripts/v34-generate.mjs scripts/v34-validate.mjs; do node --check "$f"; done
           node --test tests/v33.test.mjs tests/v34.test.mjs
       - name: Validate exploratory run size
         run: |
           [[ "$N" =~ ^[0-9]+$ && "$DAYS" =~ ^[0-9]+$ && "$REPEATS" =~ ^[0-9]+$ ]]
-          (( N >= 6 && N <= 60 && DAYS >= 1 && DAYS <= 3650 && REPEATS >= 1 && REPEATS <= 3 ))
+          (( N >= 7 && N <= 60 && DAYS >= 1 && DAYS <= 3650 && REPEATS >= 1 && REPEATS <= 3 ))
       - name: Generate split-isolated pilot and ten-year diagnostic comparisons
         run: node scripts/v34-generate.mjs --companies-per-split "$N" --days "$DAYS" --repeats "$REPEATS" --out v34-pilot
+      - name: Verify exported data and SHA256 manifest
+        run: node scripts/v34-validate.mjs v34-pilot
       - name: Check coverage gate
         run: |
           node -e 'const s=require("./v34-pilot/summary.json");if(s.missingCoverage.length)throw Error("Missing feasible reference coverage: "+s.missingCoverage.join(","));if(s.annualRows!==s.feasible)throw Error("Annual coverage");console.log("V34_COVERAGE_OK",s.attempts,s.feasible,s.infeasible)'
