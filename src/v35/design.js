@@ -2,6 +2,7 @@ import {makeCase as v34Case,derive,publicCase as v34Public} from '../v34/design.
 import {random} from '../engine.js';
 import {referenceEquipment,validateEquipment,clamp,physicsKey,featureVector} from '../v33/catalogue.js';
 import {validateLabor} from './operations.js';
+export {derive};
 export const VERSION='3.5-ready';
 export const SPLITS=['train','validation','test'];
 export const MODES=['fixed','random','evidence-informed'];
