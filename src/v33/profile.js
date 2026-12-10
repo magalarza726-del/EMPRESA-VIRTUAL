@@ -21,9 +21,9 @@ export function buildProfile(company,{calibration=null,synthetic=true,seed=2042}
     const skuIndex=skuIds.get(p.id);integer(p.stock,'stock');integer(p.record,'record');number(p.price,'price',.01);number(p.cost,'cost');number(p.demand,'demand');number(p.volume,'volume',.000001);integer(p.pack,'pack',1);integer(p.palletUnits,'palletUnits',p.pack);integer(p.zone,'zone',0);number(p.heightM,'heightM',0,w.rackHeightM);
     for(const k of ['metalFraction','liquidFraction','occlusion','weightVariation'])number(p[k],k,0,1);
     for(const k of ['bulk','levelMeasurable','uniformWeight','regularGeometry'])bool(p[k],k);
-    for(const v of Object.values(p.tags??{}))number(v,'tag fraction',0,1);
+    for(const v of [...Object.values(p.tags??{}),...Object.values(p.supplierTags??{})])number(v,'tag fraction',0,1);
     const lead=integer(w.leadTimeDays,'leadTimeDays',1,365);
-    return {...p,skuIndex,group:skuIndex%4,cv:number(p.cv,'cv',0,5),reorder:Math.ceil(p.demand*(lead+4)),target:Math.ceil(p.demand*(lead+16)),ordered:0,lastCorrection:-1,correctionTotal:0,failedPicks:0,tags:{...(p.tags??{})}};
+    return {...p,skuIndex,group:skuIndex%4,cv:number(p.cv,'cv',0,5),reorder:Math.ceil(p.demand*(lead+4)),target:Math.ceil(p.demand*(lead+16)),ordered:0,lastCorrection:-1,correctionTotal:0,failedPicks:0,tags:{...(p.tags??{})},supplierTags:{...(p.supplierTags??{})}};
    });
    return makeWarehouse(w,products,wi);
   });
@@ -33,7 +33,7 @@ export function buildProfile(company,{calibration=null,synthetic=true,seed=2042}
  const base=oldProfile(company,{calibration}),warehouses=base.warehouses.map(w=>{
   const rng=random(hashInt(seed+'|geometry|'+company.id+'|'+w.id)),r=(a,b)=>a+(b-a)*rng(),o=company.warehouseOverrides?.[w.id]??{};
   const rackHeightM=o.rackHeightM??r(2,12),routeDistanceM=o.routeDistanceM??r(20,300),initialIri=number(o.initialIri??company.initialIri??r(0,.12),'initialIri',0,1);
-  const products=w.products.map(p=>({...p,record:Math.max(0,p.stock+Math.round(p.stock*initialIri*r(-1,1))),palletUnits:p.pack*Math.round(r(4,12)),heightM:r(.2,rackHeightM),metalFraction:r(0,1),liquidFraction:r(0,1),occlusion:r(0,.8),weightVariation:r(0,.1),levelMeasurable:p.bulk,uniformWeight:rng()<.8,regularGeometry:rng()<.8,tags:{'rfid|unit':o.existingTagFraction??0,'barcode|unit':o.existingBarcodeFraction??r(.6,1),'barcode|case':o.existingCaseBarcodeFraction??r(.4,1)}}));
+  const products=w.products.map(p=>({...p,record:Math.max(0,p.stock+Math.round(p.stock*initialIri*r(-1,1))),palletUnits:p.pack*Math.round(r(4,12)),heightM:r(.2,rackHeightM),metalFraction:r(0,1),liquidFraction:r(0,1),occlusion:r(0,.8),weightVariation:r(0,.1),levelMeasurable:p.bulk,uniformWeight:rng()<.8,regularGeometry:rng()<.8,tags:{'rfid|unit':o.existingTagFraction??0,'barcode|unit':o.existingBarcodeFraction??r(.6,1),'barcode|case':o.existingCaseBarcodeFraction??r(.4,1)},supplierTags:{'rfid|unit':o.supplierRfidFraction??0,'barcode|unit':o.supplierBarcodeFraction??.8,'barcode|case':o.supplierCaseBarcodeFraction??.7}}));
   return makeWarehouse({...w,...o,rackHeightM,routeDistanceM,fixedReadDistanceM:o.fixedReadDistanceM??r(1,6),mobileAccess:o.mobileAccess??true,droneAllowed:o.droneAllowed??rackHeightM>3,leadTimeDays:o.leadTimeDays??company.leadTimeDays},products,w.id);
  });
  return {...base,region,discountRate,holdingRateDaily:company.holdingRateDaily??.00038,shortageRate:company.shortageRate??.12,warehouses,synthetic:true};
