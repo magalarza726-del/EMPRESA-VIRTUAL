@@ -48,7 +48,7 @@ test('plan features exclude model IDs, output uses separate inputs and outcomes,
 test('brownfield baseline keeps asset, replacement and complement are distinct; impossible budget explicitly labelled',()=>{
  const c=make(),p=candidatePlans(c),keep=p[0],rf=p.find(x=>x.kind==='single'&&x.references?.includes('rfid_hand'));
  assert.ok(keep.plan.some(row=>row.some(d=>d.equipmentId.startsWith('installed-'))));
- c.profile.budget=0;c.profile.workingCapital=100;
+ c.profile.budget=0;c.profile.workingCapital=100;for(const w of c.profile.warehouses)for(const p of w.products)for(const k of Object.keys(p.tags))p.tags[k]=1;
  const rows=[];evaluateCase(c,[keep,rf],{days:15,repeats:1,writeOutcome:x=>rows.push(x)});
  assert.equal(rows[0].status,'ok');assert.equal(rows[1].status,'infeasible');assert.equal(rows[1].reasonCode,'budget-or-cash');assert.ok(!('delta' in rows[1]));
 });
