@@ -129,7 +129,7 @@ export class Enterprise {
    // Cash from the prior day can finance replenishment; no borrowing assumed.
    if(cost>this.cash)continue;this.cash-=cost;this.logCost(w.id,'procurement',cost);p.ordered+=q;
    const delay=this.shock(w.id,i,'supplierDelay')<supplier.reliability?0:3;
-   this.transit.push({from:-1,to:w.id,i,q,due:d+Math.max(1,supplier.lead)+delay});
+   this.transit.push({from:-1,to:w.id,i,q,due:d+Math.max(1,supplier.lead)+delay,tags:{...p.supplierTags}});
   }
   // Strategy selects workload; equipment provides task physics.
    for(const w of this.w)for(const a of active(this,w))count(this,w,a);
@@ -152,12 +152,13 @@ export class Enterprise {
  }
  advance(){
   const start=this.day;
+  for(const w of this.w)adjustStaff(this,w);
   while(this.day<Math.min(this.days,start+this.decisionDays))this.step();
   // Cash includes collections and actual purchase disbursements; hidden losses are not double charged.
   // Cash is settled daily; technology capital is deducted when the action is executed.
   const gains=this.periodBy.map(observedEcon);
   for(const w of this.w){
-   const l=this.periodBy[w.id],ops=this.periodOps[w.id];w.last={labor:l.payroll+l.overtimeCost+l.externalCost+l.hrCost+l.trainingCost,monitoring:l.monitoring+l.correction,auditMinutes:ops.auditMinutes||0,pickMinutes:ops.pickMinutes||0,laborUnserved:ops.laborUnserved||0,demand:ops.demand,sales:l.revenue,service:this.periodOps[w.id].demand?this.periodOps[w.id].sold/this.periodOps[w.id].demand:1,profit:gains[w.id],audits:this.periodOps[w.id].audits,discrepancy:w.knownSamples?w.knownError/w.knownSamples:0,periodDays:this.day-start};
+   const l=this.periodBy[w.id],ops=this.periodOps[w.id];w.last={labor:l.payroll+l.overtimeCost+l.externalCost+l.hrCost+l.trainingCost,monitoring:l.monitoring+l.correction,auditMinutes:ops.auditMinutes||0,pickMinutes:ops.pickMinutes||0,exceptionMinutes:ops.exceptionMinutes||0,trainingMinutes:ops.trainingMinutes||0,laborUnserved:ops.laborUnserved||0,demand:ops.demand,sales:l.revenue,service:this.periodOps[w.id].demand?this.periodOps[w.id].sold/this.periodOps[w.id].demand:1,profit:gains[w.id],audits:this.periodOps[w.id].audits,discrepancy:w.knownSamples?w.knownError/w.knownSamples:0,periodDays:this.day-start};
   }
   const score=econ(this.period);// Discounted score accumulated daily.
   this.history.push({day:this.day,profit:score,cumulative:econ(this.ledger),cash:this.cash,budget:this.investmentBudget,iri:this.metrics.iri/Math.max(1,this.metrics.skuDays),technologies:this.w.map(w=>w.devices.map(d=>d.id)),observations:this.w.map(w=>({...w.last}))});
