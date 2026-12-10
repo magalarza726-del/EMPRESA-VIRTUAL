@@ -1,6 +1,6 @@
 import {clamp,tagKind,isFixed,physicsKey} from '../v33/catalogue.js';
 import {compatible,task,measurement,correctionEffort,selectedProducts,eventEffect,locationEffect,passage,unitsPerRead} from '../v33/physics.js';
-import {tagRequirements,renew} from './transition.js';
+import {tagRequirements,renew} from '../v33/transition.js';
 export function active(env,w){return w.devices.filter(d=>d.activeFrom<=env.day&&d.workingToday!==false);}
 export function covered(env,w,t,p){
  if(!isFixed(t))return env.shock(w.id,p.skuIndex,'mobileCoverage:'+t.family+'|'+t.platform)<clamp(t.coverage*(env.scenario.coverageMultiplier??1),0,1);
