@@ -26,7 +26,7 @@ export function evaluateCase(c,candidates,{days=3650,repeats=2,workforce='fixed'
    try{
     const v=JSON.stringify(candidate.plan)===JSON.stringify(base)?baseline:runEpisode(c.profile,candidate.plan,opts);
     const o=outcome(v);if(!near(o.potentialRevenue,control.potentialRevenue))throw Error('Demand pairing mismatch '+group);
-    if(o.conservation!==0||!near(o.cashResidual,0))throw Error('Accounting mismatch '+group);
+    if(o.conservation!==0||Math.abs(o.cashResidual)>Math.max(.001,Math.abs(o.cash)*1e-9))throw Error('Accounting mismatch '+group);
     row={...row,status:'ok',...o,baselineValue:control.value,baselineService:control.service,baselineIri:control.iri,baselineLaborCost:control.laborCost,delta:o.value-control.value,gain:100*(o.value-control.value)/Math.max(1,control.potentialRevenue)};
     writeAnnual({group,candidate:candidate.id,replicate:r,years:v.annual});
    }catch(e){
