@@ -32,7 +32,7 @@ export function buildProfile(company,{calibration=null,synthetic=true,seed=2042}
  const base=oldProfile(company,{calibration}),warehouses=base.warehouses.map(w=>{
   const rng=random(hashInt(seed+'|geometry|'+company.id+'|'+w.id)),r=(a,b)=>a+(b-a)*rng(),o=company.warehouseOverrides?.[w.id]??{};
   const rackHeightM=o.rackHeightM??r(2,12),routeDistanceM=o.routeDistanceM??r(20,300),initialIri=number(o.initialIri??company.initialIri??r(0,.12),'initialIri',0,1);
-  const products=w.products.map(p=>({...p,record:Math.max(0,p.stock+Math.round(p.stock*initialIri*r(-1,1))),palletUnits:p.pack*Math.round(r(4,12)),heightM:r(.2,rackHeightM),metalFraction:r(0,1),liquidFraction:r(0,1),occlusion:r(0,.8),weightVariation:r(0,.1),levelMeasurable:p.bulk,uniformWeight:rng()<.8,regularGeometry:rng()<.8,tags:{'rfid|unit':o.existingTagFraction??0}}));
+  const products=w.products.map(p=>({...p,record:Math.max(0,p.stock+Math.round(p.stock*initialIri*r(-1,1))),palletUnits:p.pack*Math.round(r(4,12)),heightM:r(.2,rackHeightM),metalFraction:r(0,1),liquidFraction:r(0,1),occlusion:r(0,.8),weightVariation:r(0,.1),levelMeasurable:p.bulk,uniformWeight:rng()<.8,regularGeometry:rng()<.8,tags:{'rfid|unit':o.existingTagFraction??0,'barcode|unit':o.existingBarcodeFraction??r(.6,1),'barcode|case':o.existingCaseBarcodeFraction??r(.4,1)}}));
   return makeWarehouse({...w,...o,rackHeightM,routeDistanceM,fixedReadDistanceM:o.fixedReadDistanceM??r(1,6),mobileAccess:o.mobileAccess??true,droneAllowed:o.droneAllowed??rackHeightM>3,leadTimeDays:o.leadTimeDays??company.leadTimeDays},products,w.id);
  });
  return {...base,region,discountRate,holdingRateDaily:company.holdingRateDaily??.00038,shortageRate:company.shortageRate??.12,warehouses,synthetic:true};
