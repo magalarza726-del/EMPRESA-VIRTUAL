@@ -1,0 +1,358 @@
+{
+  "version": "3.3-parametric",
+  "retrieved": "2026-12-09",
+  "currency": "USD",
+  "status": "preliminary engineering priors, not calibrated industrial distributions",
+  "rule": "A vendor specification is nominal, a listing is equipment-only, and a case study is context-specific. No source is treated as universal effective speed, accuracy, lifetime or installation cost.",
+  "sources": [
+    {
+      "id": "oracle-cycle",
+      "type": "ERP documentation",
+      "url": "https://docs.oracle.com/cd/E18727-01/doc.121/e13450/T291651T292438.htm",
+      "supports": [
+        "strategy",
+        "ABC scheduling"
+      ],
+      "observation": "Periodic count schedules may vary by ABC class."
+    },
+    {
+      "id": "silver-pyke-thomas",
+      "type": "book publisher",
+      "url": "https://www.routledge.com/Inventory-and-Production-Management-in-Supply-Chains/Pyke-Thomas-Silver/p/book/9781032179322",
+      "supports": [
+        "inventory modeling background"
+      ],
+      "observation": "Inventory and Production Management in Supply Chains, fourth edition, 2017. Publisher description, not a numerical calibration."
+    },
+    {
+      "id": "rfid-field",
+      "type": "peer-reviewed",
+      "url": "https://journals.sagepub.com/doi/10.1111/poms.12010",
+      "supports": [
+        "RFID",
+        "IRI"
+      ],
+      "observation": "Two retail field experiments, 13 and 62 stores; benefit depends on category and processes."
+    },
+    {
+      "id": "rfid-cycle",
+      "type": "peer-reviewed conference",
+      "url": "https://aisel.aisnet.org/icmb2013/25/",
+      "supports": [
+        "RFID",
+        "manual cycle count"
+      ],
+      "observation": "Fashion retail comparison of RFID and physical count; not universal accuracy."
+    },
+    {
+      "id": "rfid-bertolini",
+      "type": "peer-reviewed",
+      "url": "https://air.unipr.it/handle/11381/2801911",
+      "supports": [
+        "RFID",
+        "barcode",
+        "accuracy-time relationship"
+      ],
+      "observation": "Field comparison of RFID and barcode inventory counting in apparel."
+    },
+    {
+      "id": "rfid-rfd40",
+      "type": "manufacturer specification",
+      "url": "https://www.zebra.com/us/en/products/spec-sheets/rfid/rfid-handhelds/rfd40-premium-series.html",
+      "supports": [
+        "rfid human"
+      ],
+      "values": [
+        {
+          "field": "nominalReadsPerSec",
+          "value": 1300,
+          "unit": "tag reads/s (advertised lower bound)"
+        },
+        {
+          "field": "rangeM",
+          "value": 12,
+          "unit": "m nominal"
+        }
+      ]
+    },
+    {
+      "id": "rfid-rfd90",
+      "type": "manufacturer specification",
+      "url": "https://www.zebra.com/us/en/products/spec-sheets/rfid/rfid-handhelds/rfd90.html",
+      "supports": [
+        "rfid human"
+      ],
+      "values": [
+        {
+          "field": "nominalReadsPerSec",
+          "value": 1300,
+          "unit": "tag reads/s"
+        },
+        {
+          "field": "rangeM",
+          "value": 29,
+          "unit": "m nominal extended range"
+        }
+      ]
+    },
+    {
+      "id": "rfid-rfd40m",
+      "type": "manufacturer specification",
+      "url": "https://www.zebra.com/ap/en/products/spec-sheets/rfid/rfid-handhelds/rfd40-m-premium-plus.html",
+      "supports": [
+        "rfid human"
+      ],
+      "values": [
+        {
+          "field": "rangeM",
+          "value": 24,
+          "unit": "m maximum, not typical"
+        }
+      ]
+    },
+    {
+      "id": "rfid-range",
+      "type": "standards body guidance",
+      "url": "https://support.gs1.org/support/solutions/articles/43000734166-what-is-the-read-range-for-a-typical-rfid-tag-",
+      "supports": [
+        "rangeM",
+        "interference"
+      ],
+      "observation": "Passive tag range depends on frequency, power and RF environment."
+    },
+    {
+      "id": "gs1-tds",
+      "type": "standards archive",
+      "url": "https://ref.gs1.org/standards/tds/archive",
+      "supports": [
+        "RFID identifiers",
+        "deduplication"
+      ],
+      "observation": "EPC data standard defines tag memory and electronic product codes."
+    },
+    {
+      "id": "gs1-gen2",
+      "type": "standards archive",
+      "url": "https://ref.gs1.org/standards/gen2/archive",
+      "supports": [
+        "RFID interoperability"
+      ],
+      "observation": "Air interface standard; compliance is not a guarantee of read performance."
+    },
+    {
+      "id": "rfid-price",
+      "type": "US retailer listing",
+      "url": "https://www.atlasrfidstore.com/handheld-rfid-readers/",
+      "supports": [
+        "rfid human price"
+      ],
+      "values": [
+        {
+          "field": "price",
+          "value": 541,
+          "unit": "USD advertised category starting price; excludes integration"
+        }
+      ]
+    },
+    {
+      "id": "tag-price",
+      "type": "US retailer category",
+      "url": "https://www.atlasrfidstore.com/rfid-wet-inlays/",
+      "supports": [
+        "tag price categories"
+      ],
+      "observation": "Tag types and roll formats differ; no universal cost obtained."
+    },
+    {
+      "id": "barcode-spec",
+      "type": "manufacturer LATAM specification",
+      "url": "https://www.zebra.com/la/es/products/spec-sheets/scanners/general-purpose-scanners/handheld/ds2200-series.html",
+      "supports": [
+        "barcode human",
+        "regional product family"
+      ],
+      "observation": "1D/2D imager. Warranty is not useful life."
+    },
+    {
+      "id": "barcode-price",
+      "type": "US retailer listing",
+      "url": "https://www.cdw.com/product/zebra-ds2208-usb-kit-barcode-scanner/4632097?pfm=srh",
+      "supports": [
+        "barcode human price"
+      ],
+      "values": [
+        {
+          "field": "price",
+          "value": 208.4,
+          "unit": "USD listed hardware price; not installed system"
+        }
+      ]
+    },
+    {
+      "id": "drone-doe",
+      "type": "peer-reviewed experimental design",
+      "url": "https://www.jiem.org/index.php/jiem/article/view/6446",
+      "supports": [
+        "drone RFID",
+        "rack height",
+        "speed",
+        "tag placement"
+      ],
+      "observation": "Rack levels, drone velocity and tag placement affect read accuracy and task duration."
+    },
+    {
+      "id": "drone-review",
+      "type": "peer-reviewed review",
+      "url": "https://www.mdpi.com/2504-446X/10/3/189",
+      "supports": [
+        "drone",
+        "vision",
+        "RFID"
+      ],
+      "observation": "Lighting, occlusion, motion, metal racks and multipath affect identification reliability."
+    },
+    {
+      "id": "drone-vendor",
+      "type": "vendor case material",
+      "url": "https://gather.ai/news-and-insights/inventory-drones",
+      "supports": [
+        "drone vision"
+      ],
+      "observation": "Commercial deployment exists; vendor speed claim not used as universal input."
+    },
+    {
+      "id": "weight-spec",
+      "type": "commercial product",
+      "url": "https://www.labdepotinc.com/ohaus-ranger-3000-counting-scales",
+      "supports": [
+        "weight"
+      ],
+      "observation": "Counting scale advertises sub-second display results; setup, sampling and weight variability remain separate."
+    },
+    {
+      "id": "weight-price",
+      "type": "US retailer listing",
+      "url": "https://www.materialsupplynetwork.com/Counting-Scales-35107.aspx",
+      "supports": [
+        "weight price"
+      ],
+      "values": [
+        {
+          "field": "price",
+          "value": 1177.89,
+          "unit": "USD, specific bench counting scale, not smart bins"
+        }
+      ]
+    },
+    {
+      "id": "depth-spec",
+      "type": "manufacturer",
+      "url": "https://www.ifm.com/gb/en/shared/technologies/o3d/object-dimensioning",
+      "supports": [
+        "depth",
+        "geometry"
+      ],
+      "observation": "3D time-of-flight dimensioning of rectangular parcels; not direct unit identification."
+    },
+    {
+      "id": "forklift-spec",
+      "type": "manufacturer",
+      "url": "https://www.ifm.com/gb/en/shared/technologies/o3d/pallet-detection-system-pds/software-design",
+      "supports": [
+        "forklift",
+        "depth"
+      ],
+      "observation": "Pallet position detection; does not establish complete count accuracy."
+    },
+    {
+      "id": "ultrasonic-spec",
+      "type": "industrial retailer",
+      "url": "https://www.automationdirect.com/adc/shopping/catalog/process_control_-a-_measurement/level_sensors_-a-_controllers/ultrasonic_level_sensors",
+      "supports": [
+        "ultrasonic",
+        "bulk"
+      ],
+      "observation": "Level sensing range depends on product model; conversion to inventory requires geometry and density."
+    },
+    {
+      "id": "radar-spec",
+      "type": "industrial retailer",
+      "url": "https://www.automationdirect.com/adc/shopping/catalog/sensors_-z-_encoders/level_sensors_-a-_controllers/radar_level_sensors",
+      "supports": [
+        "radar",
+        "bulk"
+      ],
+      "observation": "FMCW level measurement, separate solid and liquid ranges."
+    },
+    {
+      "id": "rtls-field",
+      "type": "peer-reviewed field study",
+      "url": "https://www.mdpi.com/1424-8220/23/3/1124",
+      "supports": [
+        "uwb",
+        "location"
+      ],
+      "observation": "Asset location results under 1 m in one industrial case; not counting loose units."
+    },
+    {
+      "id": "rtls-accuracy",
+      "type": "academic publication",
+      "url": "https://vbn.aau.dk/en/publications/experimental-evaluation-and-modeling-of-the-accuracy-of-real-time/",
+      "supports": [
+        "uwb",
+        "vision",
+        "location"
+      ],
+      "values": [
+        {
+          "field": "locationErrorM",
+          "value": 0.12,
+          "unit": "m median static in one experiment"
+        },
+        {
+          "field": "locationErrorM",
+          "value": 0.19,
+          "unit": "m median under human shadowing in that experiment"
+        }
+      ]
+    },
+    {
+      "id": "rtls-ble",
+      "type": "peer-reviewed comparison",
+      "url": "https://www.tandfonline.com/doi/full/10.1080/10400435.2025.2565704",
+      "supports": [
+        "ble",
+        "uwb"
+      ],
+      "observation": "UWB outperformed BLE in the tested environment; different use case."
+    },
+    {
+      "id": "rtls-price",
+      "type": "peer-reviewed prototype",
+      "url": "https://www.mdpi.com/2224-2708/14/6/118",
+      "supports": [
+        "uwb price"
+      ],
+      "values": [
+        {
+          "field": "price",
+          "value": 2400,
+          "unit": "approx USD starter system cited in study; not full warehouse"
+        }
+      ]
+    }
+  ],
+  "evidenceGaps": [
+    "Field-measured unique read throughput and false positives by product type for all 22 equipment templates",
+    "Actual installation, software, training, maintenance, tagging and migration costs by market",
+    "Realistic joint distributions and equipment lifespan",
+    "Warehouse-specific labor, shifts, access and safety measurements",
+    "Independent calibration for camera, LiDAR, shelf, robot, portal, forklift, level sensors and pick-to-light",
+    "Local regional availability and regulatory compatibility require quotations and local validation"
+  ],
+  "assumptions": "referenceEquipment() preserves legacy CAPEX starting priors except explicit user overrides; all simulation field defaults and sampling bounds remain engineering assumptions. Evidence-informed sampler uses only broad nominal RFID range/speed anchors; do not claim statistical calibration.",
+  "unavailable": [
+    "Amazon search blocked by robots.txt; no Amazon prices used.",
+    "No verified local LATAM quotations or complete book text obtained."
+  ]
+}
