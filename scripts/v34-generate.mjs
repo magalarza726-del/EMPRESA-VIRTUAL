@@ -14,7 +14,7 @@ for(let i=2;i<process.argv.length;i+=2){const k=process.argv[i].replace(/^--/,''
 const get=(k,d)=>args.get(k)??d;
 const int=(k,d,min,max)=>{const v=Number(get(k,d));if(!Number.isInteger(v)||v<min||v>max)throw Error('Invalid '+k);return v;};
 const list=(k,d,valid)=>{const a=String(get(k,d.join(','))).split(',');if(!a.length||new Set(a).size!==a.length||a.some(x=>!valid.includes(x)))throw Error('Invalid '+k);return a;};
-const config={version:VERSION,seed:int('seed',34026,1,2147483647),companiesPerSplit:int('companies-per-split',6,1,10000),startIndex:int('start-index',0,0,100000),days:int('days',30,1,3650),repeats:int('repeats',1,1,10),modes:list('modes',MODES,MODES),workforces:list('workforces',['fixed'],WORKFORCES),splits:list('splits',SPLITS,SPLITS),pairMode:get('pair-mode','selected'),strategyMode:get('strategy-mode','audit'),maxPairs:int('max-pairs',8,0,231),diagnostics:get('diagnostics','yes')};
+const config={version:VERSION,seed:int('seed',34026,1,2147483647),companiesPerSplit:int('companies-per-split',7,1,10000),startIndex:int('start-index',0,0,100000),days:int('days',30,1,3650),repeats:int('repeats',1,1,10),modes:list('modes',MODES,MODES),workforces:list('workforces',['fixed'],WORKFORCES),splits:list('splits',SPLITS,SPLITS),pairMode:get('pair-mode','selected'),strategyMode:get('strategy-mode','audit'),maxPairs:int('max-pairs',8,0,231),diagnostics:get('diagnostics','yes')};
 if(!['yes','no'].includes(config.diagnostics))throw Error('Invalid diagnostics');
 const root=path.resolve(get('out','v34-output'));if(fs.existsSync(root)&&fs.readdirSync(root).length)throw Error('Output directory must be empty');fs.mkdirSync(root,{recursive:true});
 const hash=x=>createHash('sha256').update(x).digest('hex');
