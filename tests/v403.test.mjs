@@ -15,7 +15,7 @@ test('policy expansion preserves a single keep and paired equipment configuratio
  const fleet=plans.find(p=>p.kind==='fleet');assert.ok(fleet);assert.ok(planFeatures(fleet,c.catalogue).flat().some(x=>x.equipment.fleetSize===2));
 });
 test('paired policies use same keep baseline, demand and complete histories',()=>{
- const c=structuredClone(base),all=candidatePlans(c,{profile:'compact'}),a=all.find(p=>p.readPolicy==='R4'&&p.references.includes('rfid_hand')),p=all.find(p=>p.id===a.id.slice(0,-3));
+ const c=structuredClone(base),all=candidatePlans(c,{profile:'compact'}),a=all.find(p=>p.readPolicy==='R4'&&p.kind==='single'&&p.references.includes('rfid_hand')),p=all.find(p=>p.id===a.id.slice(0,-3));
  const rows=[],years=[],g=evaluateCase(c,[all.find(p=>p.kind==='keep'),p,a],{days:30,repeats:2,workforce:'fixed',writeOutcome:x=>rows.push(x),writeAnnual:x=>years.push(x)});
  assert.equal(rows.length,6);assert.equal(g.ranked.length,3);
  for(const rep of [0,1]){
