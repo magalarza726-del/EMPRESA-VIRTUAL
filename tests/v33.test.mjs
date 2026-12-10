@@ -116,3 +116,20 @@ test('equipment lifespan renewal and 10-year annual accounting reconcile',()=>{
  const r=runEpisode(p,samePlan(p,a.id),{catalogue,days,seed});
  assert.equal(r.annual.length,10);assert.ok(r.actions.filter(x=>x.action==='transition').length>3);approx(r.annual.reduce((n,y)=>n+y.cashFlowNpv,0),r.cashFlowNpv);
 });
+
+test('supplier pre-labels avoid repeated RFID label charges',()=>{
+ const p=fresh(),e=eq('rfid_hand'),key=tagKind(e);
+ for(const w of p.warehouses)for(const x of w.products){x.bulk=false;x.tags[key]=1;x.supplierTags[key]=1;}
+ const labelled=runEpisode(p,samePlan(p,e.id),{catalogue:cat,days:60,seed});
+ assert.equal(labelled.metrics.tagCost,0);
+ const q=structuredClone(p);for(const w of q.warehouses)for(const x of w.products)x.supplierTags[key]=0;
+ const unlabelled=runEpisode(q,samePlan(q,e.id),{catalogue:cat,days:60,seed});
+ assert.ok(unlabelled.metrics.tagCost>0);
+});
+test('common adaptive staff decisions reconcile and do not use equipment identity',()=>{
+ const p=fresh(),e=eq('rfid_hand'),b={...e,id:'another',name:'Another'},catalogue=[e,b];
+ const opts={catalogue,days:120,seed,workforce:'adaptive-common'};
+ const a=runEpisode(p,samePlan(p,e.id),opts),z=runEpisode(p,samePlan(p,b.id),opts);
+ approx(a.decisionNpv,z.decisionNpv);assert.deepEqual(a.metrics,z.metrics);
+ assert.ok(a.metrics.hires+a.metrics.releases>0);assert.equal(a.conservation,0);approx(a.cashResidual,0,.001);
+});
