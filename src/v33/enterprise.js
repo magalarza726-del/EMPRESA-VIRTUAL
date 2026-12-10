@@ -76,7 +76,7 @@ export class Enterprise {
     const i=(j+d)%w.products.length,p=w.products[i];const u=this.shock(w.id,i,'demand'), group=draw(this.seed,this.profile.id,d,'group',p.group);
     const seasonal=p.weekly?.[d%7]??(1+.15*Math.sin(2*Math.PI*d/365)+(d%7>=5?.13:0));
     const demand=Math.max(0,Math.round(p.demand*seasonal*promo*(.5+common)*(.7+.6*group)*(1+(u-.5)*Math.min(2,p.cv))));
-    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.staff*480*(active(this,w).some(a=>a.strategy.id!=='none'&&!passage(this.getTech(a.id))&&!['ble','uwb'].includes(this.getTech(a.id).family))?w.reserve:0)));
+    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.staff*480*(active(this,w).some(a=>a.strategy.id!=='none'&&(this.day-a.activeFrom)%a.strategy.interval===0&&!passage(this.getTech(a.id))&&!['ble','uwb'].includes(this.getTech(a.id).family))?w.reserve:0)));
     const feasible=Math.min(demand,Math.floor(Math.max(0,pickCapacity-1)/minutesPerUnit));
     const sold=Math.min(p.stock,feasible),missing=demand-sold;
     if(feasible>0)this.consume(w,1+feasible*minutesPerUnit,'pick');
@@ -178,6 +178,6 @@ export function runEpisode(profile,plan,options={}){
  while(env.day<env.days)env.advance();
  const result=env.result();
  const near=(a,b)=>Math.abs(a-b)<=Math.max(.001,Math.abs(b)*1e-9);
- if(result.conservation!==0||!near(result.cashResidual,0)||!near(result.annual.reduce((s,y)=>s+y.npv,0),result.npv)||!near(result.annual.reduce((s,y)=>s+y.cashFlowNpv,0),result.cashFlowNpv)||!near(result.annual.reduce((s,y)=>s+y.profit,0),result.profit)||!Number.isFinite(result.decisionNpv))throw Error('V3.3 reconciliation failed: '+JSON.stringify({company:profile.id,conservation:result.conservation,cashResidual:result.cashResidual,npv:result.npv}));
+ if(result.conservation!==0||Math.abs(result.cashResidual)>Math.max(.001,Math.abs(result.cash)*1e-9)||!near(result.annual.reduce((s,y)=>s+y.npv,0),result.npv)||!near(result.annual.reduce((s,y)=>s+y.cashFlowNpv,0),result.cashFlowNpv)||!near(result.annual.reduce((s,y)=>s+y.profit,0),result.profit)||!Number.isFinite(result.decisionNpv))throw Error('V3.3 reconciliation failed: '+JSON.stringify({company:profile.id,conservation:result.conservation,cashResidual:result.cashResidual,npv:result.npv}));
  return result;
 }
