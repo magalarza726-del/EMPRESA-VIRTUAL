@@ -11,6 +11,7 @@ export const WORKFORCES=['fixed','adaptive-common','contract-flex'];
 export function makeCase(opts){
  const c=v34Case(opts),rng=random(derive(opts.seed,'v35-labor',opts.split,opts.index)),p=c.profile;
  c.version=VERSION;
+ p.workingCapital=p.workingCapital??p.warehouses.flatMap(w=>w.products).reduce((s,x)=>s+x.cost*x.target,0)*1.5;
  p.laborPolicy=validateLabor({...p,laborPolicy:{
   shiftMinutes:480,minStaff:1,contractMinutes:Math.round(120+840*rng()),overtimeMinutes:120,
   pickMinutesPerUnit:.35+1.15*rng(),pickSetupMinutes:.5+1.5*rng(),
