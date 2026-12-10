@@ -1,0 +1,214 @@
+name: V4.0 independent selector tournament
+on:
+  push:
+    branches: [development/v4.0-selector]
+    paths:
+      - 'v4/**'
+      - 'scripts/v40-*.mjs'
+      - '.github/workflows/v40-tournament.yml'
+  workflow_dispatch:
+    inputs:
+      firms_per_shard:
+        description: 'Independent companies per partition (42 partitions; 28 train, 7 validation, 7 test)'
+        type: string
+        default: '2'
+permissions:
+  contents: read
+concurrency:
+  group: v40-tournament-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  N: ${{ inputs.firms_per_shard || '2' }}
+  SEED: '40026'
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate experiment settings
+        run: |
+          [[ "$N" =~ ^[0-9]+$ ]]
+          (( N >= 1 && N <= 4 ))
+          node --check scripts/v40-prepare.mjs
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs
+          node scripts/v40-smoke.mjs
+      - name: Fit and test all model families on a small fixture
+        run: |
+          python -m pip install -r v4/requirements.txt
+          python -m compileall -q v4
+          python v4/test_selector.py
+  dataset:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - split: train
+            slot: 0
+          - split: train
+            slot: 1
+          - split: train
+            slot: 2
+          - split: train
+            slot: 3
+          - split: train
+            slot: 4
+          - split: train
+            slot: 5
+          - split: train
+            slot: 6
+          - split: train
+            slot: 7
+          - split: train
+            slot: 8
+          - split: train
+            slot: 9
+          - split: train
+            slot: 10
+          - split: train
+            slot: 11
+          - split: train
+            slot: 12
+          - split: train
+            slot: 13
+          - split: train
+            slot: 14
+          - split: train
+            slot: 15
+          - split: train
+            slot: 16
+          - split: train
+            slot: 17
+          - split: train
+            slot: 18
+          - split: train
+            slot: 19
+          - split: train
+            slot: 20
+          - split: train
+            slot: 21
+          - split: train
+            slot: 22
+          - split: train
+            slot: 23
+          - split: train
+            slot: 24
+          - split: train
+            slot: 25
+          - split: train
+            slot: 26
+          - split: train
+            slot: 27
+          - split: validation
+            slot: 0
+          - split: validation
+            slot: 1
+          - split: validation
+            slot: 2
+          - split: validation
+            slot: 3
+          - split: validation
+            slot: 4
+          - split: validation
+            slot: 5
+          - split: validation
+            slot: 6
+          - split: test
+            slot: 0
+          - split: test
+            slot: 1
+          - split: test
+            slot: 2
+          - split: test
+            slot: 3
+          - split: test
+            slot: 4
+          - split: test
+            slot: 5
+          - split: test
+            slot: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Simulate paired ten-year alternatives and audit partition
+        env:
+          SPLIT: ${{ matrix.split }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          arms=(fixed adaptive-common contract-flex)
+          arm="${arms[$(( SLOT % 3 ))]}"
+          node scripts/v35-generate.mjs --seed "$SEED" --companies-per-split "$N" --start-index "$(( SLOT * N ))" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$arm" --out v40-data
+          node scripts/v34-validate.mjs v40-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v40-data-${{ matrix.split }}-${{ matrix.slot }}
+          path: v40-data/
+          if-no-files-found: error
+          retention-days: 30
+  train:
+    needs: dataset
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v40-data-train-*
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v40-data-validation-*
+          path: shards
+      - name: Train individual selectors and freeze on validation
+        run: python v4/train.py --root shards --out v40-models --seed "$SEED"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v40-frozen-models
+          path: v40-models/
+          if-no-files-found: error
+          retention-days: 30
+  test:
+    needs: train
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v40-frozen-models
+          path: v40-models
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v40-data-test-*
+          path: shards
+      - name: Evaluate frozen models without fitting or tuning
+        run: python v4/evaluate.py --root shards --models v40-models --out v40-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v40-independent-results
+          path: v40-results/
+          if-no-files-found: error
+          retention-days: 30
