@@ -62,7 +62,7 @@ export function selectedProducts(w,s,day,device){
   // ABC weighted rotation, including low-priority classes; no permanent exclusion.
   const ordered=all.sort((a,b)=>b.p.demand*b.p.cost-a.p.demand*a.p.cost||a.i-b.i);
   const tick=Math.floor((day-device.activeFrom)/s.interval),groups=[ordered.slice(0,Math.ceil(all.length*.2)),ordered.slice(Math.ceil(all.length*.2),Math.ceil(all.length*.5)),ordered.slice(Math.ceil(all.length*.5))];
-  const quotas=[Math.ceil(n*.5),Math.floor(n*.3),Math.max(0,n-Math.ceil(n*.5)-Math.floor(n*.3))];
+  const quotas=[Math.ceil(n*.5),Math.floor(n*.3),Math.max(0,n-Math.ceil(n*.5)-Math.floor(n*.3))];if(n<4){const g=tick%5<2?0:tick%5===2?1:2;quotas.fill(0);quotas[g]=n;}
   const out=[],seen=new Set();for(let g=0;g<3;g++){const a=groups[g],k=Math.min(a.length,quotas[g]);for(let j=0;j<k;j++){const x=a[(tick*k+j)%a.length];out.push(x);seen.add(x.i);}}
   for(let j=0;out.length<n&&j<all.length;j++){const x=ordered[(tick+j)%all.length];if(!seen.has(x.i)){out.push(x);seen.add(x.i);}}
   return out;
