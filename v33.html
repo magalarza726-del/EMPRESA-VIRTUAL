@@ -1,0 +1,34 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IRL · Laboratorio V3.3</title><style>
+:root{font-family:system-ui,sans-serif;color:#172334;background:#f4f7fa}body{max-width:1100px;margin:auto;padding:1.5rem}h1{margin:.3rem 0}header,section{background:white;border:1px solid #dbe2e9;border-radius:12px;padding:1.2rem;margin-bottom:1rem}a{color:#075c91}small,.note{color:#506273}label{display:block;font-weight:600}input,select,button,textarea{font:inherit;box-sizing:border-box;padding:.6rem;border-radius:7px;border:1px solid #bcc8d3}input,select{width:100%}textarea{width:100%;height:300px;font:13px/1.5 monospace}button{cursor:pointer;background:#075c91;color:white;margin:.35rem .3rem .35rem 0;border:none}button:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.6rem;text-align:left;border-bottom:1px solid #e1e7ed}.scroll{overflow:auto}#status{white-space:pre-wrap}.warn{background:#fff8e9;padding:.7rem;border-left:4px solid #c88410}</style></head><body>
+<header><small><a href="./index.html">Inicio</a> · <a href="./v32.html">V3.2 histórica</a></small><h1>Laboratorio tecnológico V3.3</h1><p>Simulador de planes paramétricos. Estrategia, sensor, plataforma y equipo son variables independientes.</p><p class="warn">Candidato de investigación: datos sintéticos y supuestos editables. No es una IA entrenada ni una recomendación de inversión validada.</p></header>
+<section><h2>1. Generar caso experimental</h2><div class="grid">
+<label>Semilla<input id="seed" type="number" value="2042"></label>
+<label>SKU<input id="sku" type="number" min="10" max="500" value="30"></label>
+<label>Días<input id="days" type="number" min="1" max="3650" value="90"></label>
+<label>Presupuesto USD<input id="budget" type="number" min="0" value="25000"></label>
+<label>Región<input id="region" value="EC"></label>
+<label>Equipos<select id="mode"><option value="fixed">Referencia fija</option><option value="random">Variantes aleatorias</option><option value="evidence-informed">Evidencia preliminar</option></select></label>
+<label>Estado<select id="state"><option value="new">Sin equipo</option><option value="existing">RFID instalado</option></select></label>
+<label>Personal<select id="workforce"><option value="fixed">Fijo</option><option value="flexible">Horas extra comunes</option></select></label></div>
+<button id="generate">Generar JSON editable</button><p class="note">El caso generado incluye todas las fichas editables. Cambia costos, disponibilidad, región, estrategia, equipos y estado inicial. Para perfiles explícitos usa synthetic:false y los campos de docs/V33.md.</p></section>
+<section><h2>2. Empresa, equipos y planes</h2><textarea id="config" spellcheck="false"></textarea><div><button id="run">Simular planes</button><button id="cancel" disabled>Cancelar</button><button id="download" disabled>Exportar resultados JSON</button></div><p id="status" role="status">Listo.</p></section>
+<section><h2>3. Resultados frente a conservar el estado actual</h2><div class="scroll"><table><thead><tr><th>Plan</th><th>Estado</th><th>Δ valor descontado USD</th><th>IRI (unidades/SKU-día)</th><th>Horas de auditoría</th><th>Servicio</th></tr></thead><tbody id="rows"></tbody></table></div><p class="note">Resultados contrafactuales simulados. El valor incluye flujos descontados y valor terminal bajo los supuestos del modelo. Los casos inviables no son ganancias cero.</p></section>
+<script type="module">
+import {referenceEquipment,sampleEquipment} from './src/v33/catalogue.js';
+import {deployment} from './src/v33/profile.js';
+import {cohort} from './src/v32/experiment.js';
+const $=id=>document.getElementById(id);let worker=null,result=null;const num=id=>Number($(id).value);
+function generate(){try{const seed=num('seed'),sku=num('sku'),days=num('days'),region=$('region').value.trim(),mode=$('mode').value;
+ if(!Number.isInteger(seed)||!Number.isInteger(sku)||sku<10||sku>500||!Number.isInteger(days)||days<1||days>3650||num('budget')<0||!region)throw Error('Parámetros inválidos');
+ const company={...cohort(10,seed)[0],skuCount:sku,budget:num('budget'),region,warehouseOverrides:[{},{},{}]};
+ const base=referenceEquipment(),catalogue=base.map(e=>mode==='fixed'?e:sampleEquipment(e,seed,0,{mode,region}));const get=id=>catalogue[base.findIndex(e=>e.id===id)].id;
+ if($('state').value==='existing'){company.warehouseOverrides[0]={installed:[{equipmentId:get('rfid_hand'),ageDays:365,strategy:{id:'cycle',interval:7,fraction:.28}}],existingTagFraction:1};}
+ const plans=[{name:'Cíclico manual — tres almacenes',plan:[0,1,2].map(()=>[deployment(get('manual'))])},{name:'Cíclico RFID — almacén 1',plan:[[deployment(get('rfid_hand'))],[],[]]},{name:'Cíclico códigos — almacén 1',plan:[[deployment(get('barcode'))],[],[]]}];
+ if($('state').value==='existing')plans.unshift({name:'Conservar RFID',plan:[[deployment(get('rfid_hand'))],[],[]]});
+ $('config').value=JSON.stringify({company,synthetic:true,catalogue,plans,days,seed,workforce:$('workforce').value},null,2);$('status').textContent='Caso generado; edítalo antes de simular.';
+ }catch(e){$('status').textContent=String(e);}}
+function stop(){worker?.terminate();worker=null;$('run').disabled=false;$('cancel').disabled=true;}
+$('generate').onclick=generate;$('cancel').onclick=()=>{stop();$('status').textContent='Cancelado.'};
+$('run').onclick=()=>{try{const input=JSON.parse($('config').value);stop();result=null;$('download').disabled=true;$('rows').replaceChildren();$('run').disabled=true;$('cancel').disabled=false;$('status').textContent='Simulando…';worker=new Worker('./v33-worker.js',{type:'module'});worker.onerror=e=>{$('status').textContent=e.message;stop();};worker.onmessage=({data:d})=>{if(d.type==='progress')$('status').textContent=d.completed+'/'+d.total+' planes';if(d.type==='error'){$('status').textContent=d.message;stop();}if(d.type==='result'){result=d;for(const r of d.results){const tr=document.createElement('tr');const fmt=v=>Number.isFinite(v)?v.toLocaleString('es-EC',{maximumFractionDigits:3}):'—';for(const v of [r.name,r.status==='ok'?'Factible':r.reason,fmt(r.delta),fmt(r.iri),fmt(r.metrics?.auditMinutes/60),fmt(r.service*100)+'%']){const td=document.createElement('td');td.textContent=v;tr.append(td)}$('rows').append(tr);}$('status').textContent='Simulación completada.';$('download').disabled=false;stop();}};worker.postMessage(input);}catch(e){$('status').textContent=String(e);stop();}};
+$('download').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='v33-resultado.json';a.click();URL.revokeObjectURL(u);};generate();
+</script></body></html>
