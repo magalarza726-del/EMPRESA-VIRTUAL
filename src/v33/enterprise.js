@@ -4,7 +4,7 @@ import {referenceEquipment,physicsKey,clamp} from './catalogue.js';
 import {validatePlan} from './profile.js';
 import {passage} from './physics.js';
 import {initializeAssets,applyPlan,renew,terminalValue} from './transition.js';
-import {active,tagReceipt,passageEffect,misplacementMultiplier,prepareDay,count} from './operations.js';
+import {active,tagReceipt,passageEffect,misplacementMultiplier,prepareDay,count,adjustStaff} from './operations.js';
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:0;
 const draw=(seed,...key)=>random(hashInt([seed,...key].join('|')))();
 const kc=new Map();function code(k){if(!kc.has(k))kc.set(k,hashInt(k));return kc.get(k);}
@@ -16,7 +16,7 @@ const observedEcon=l=>l.revenue-l.cogs-l.observedHolding-l.shortage-l.monitoring
 function devicePublic(d){return {id:d.id,strategy:d.strategy,activeFrom:d.activeFrom,age:d.age,paid:d.paid,failures:d.failures};}
 export class Enterprise {
  constructor(profile,{seed=2026,days=3650,decisionDays=30,scenario={},catalogue=referenceEquipment(),plan,workforce='fixed'}={}){
-  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(decisionDays)||decisionDays<1||!['fixed','flexible'].includes(workforce))throw Error('Invalid episode controls');this.profile=structuredClone(profile);this.catalogue=catalogue.map(e=>({...e}));this.equipment=new Map(this.catalogue.map(e=>[e.id,e]));this.physicalKeys=new Map(this.catalogue.map(e=>[e.id,physicsKey(e)]));this.plan=validatePlan(this.profile,this.catalogue,plan);this.workforce=workforce;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
+  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(decisionDays)||decisionDays<1||!['fixed','flexible','adaptive-common'].includes(workforce))throw Error('Invalid episode controls');this.profile=structuredClone(profile);this.catalogue=catalogue.map(e=>({...e}));this.equipment=new Map(this.catalogue.map(e=>[e.id,e]));this.physicalKeys=new Map(this.catalogue.map(e=>[e.id,physicsKey(e)]));this.plan=validatePlan(this.profile,this.catalogue,plan);this.workforce=workforce;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
   this.scenario=scenario;this.coverageCache=new Map();this.day=0;this.w=this.profile.warehouses;this.transit=[];this.pending=[];
   this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.initialCash=this.cash;this.ledger=zeroLedger();this.period=zeroLedger();
   this.byWarehouse=this.w.map(zeroLedger);this.periodBy=this.w.map(zeroLedger);this.periodOps=this.w.map(()=>({demand:0,sold:0,audits:0}));this.history=[];this.actions=[];this.units={initial:sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inbound:0,sold:0,returned:0,loss:0};
@@ -76,7 +76,7 @@ export class Enterprise {
     const i=(j+d)%w.products.length,p=w.products[i];const u=this.shock(w.id,i,'demand'), group=draw(this.seed,this.profile.id,d,'group',p.group);
     const seasonal=p.weekly?.[d%7]??(1+.15*Math.sin(2*Math.PI*d/365)+(d%7>=5?.13:0));
     const demand=Math.max(0,Math.round(p.demand*seasonal*promo*(.5+common)*(.7+.6*group)*(1+(u-.5)*Math.min(2,p.cv))));
-    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.staff*480*(active(this,w).some(a=>a.strategy.id!=='none'&&(this.day-a.activeFrom)%a.strategy.interval===0&&!passage(this.getTech(a.id))&&!['ble','uwb'].includes(this.getTech(a.id).family))?w.reserve:0)));
+    const minutesPerUnit=.55/(1+.12*w.trainingLevel),pickCapacity=Math.max(0,w.minutes-Math.min(w.regular,w.plannedAuditReserve??0));
     const feasible=Math.min(demand,Math.floor(Math.max(0,pickCapacity-1)/minutesPerUnit));
     const sold=Math.min(p.stock,feasible),missing=demand-sold;
     if(feasible>0)this.consume(w,1+feasible*minutesPerUnit,'pick');
