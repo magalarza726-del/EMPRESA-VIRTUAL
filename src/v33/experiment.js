@@ -20,9 +20,9 @@ export function pairedEvaluation(p,catalogue,plan,{seed=2042,days=3650,workforce
   const v=runEpisode(p,plan,options);
   if(Math.abs(v.potentialRevenue-control.potentialRevenue)>Math.max(1e-5,control.potentialRevenue*1e-10))throw Error('Unpaired potential demand');
   return {status:'ok',company:p.id,seed,days,decisionNpv:v.decisionNpv,baseDecisionNpv:control.decisionNpv,delta:v.decisionNpv-control.decisionNpv,gain:100*(v.decisionNpv-control.decisionNpv)/Math.max(1,control.potentialRevenue),iri:v.iri,baseIri:control.iri,service:v.service,baseService:control.service,ledger:v.ledger,metrics:v.metrics,annual:v.annual,actions:v.actions,features:initialFeatures(p,catalogue,plan)};
- }catch(e){if(/^Infeasible transition|^Unavailable equipment/.test(e.message))return {status:'infeasible',company:p.id,seed,reason:e.message};throw e;}
+ }catch(e){if(/^Infeasible transition|^Unavailable equipment/.test(e.message))return {status:'infeasible',company:p.id,seed,reason:e.message,features:initialFeatures(p,catalogue,plan)};throw e;}
 }
-export function pilot({n=10,days=90,seed=2042,mode='fixed',calibration=null}={}){
+export function pilot({n=10,days=90,seed=2042,mode='fixed',calibration=null,scope='all'}={}){
  const firms=cohort(n,seed),rows=[];
  for(const [i,c] of firms.entries()){
   const p=buildProfile(c,{calibration:calibration?.splits?.[c.split]?{...calibration.splits[c.split],source:calibration.source}:null,seed});
@@ -32,8 +32,10 @@ export function pilot({n=10,days=90,seed=2042,mode='fixed',calibration=null}={})
   for(const [j,ref] of REFERENCES.entries()){
    const original=referenceEquipment().findIndex(x=>x.id===ref.equipmentId),e=cat[original];
    if(!availableEquipment([e],p.region).length||!p.warehouses.some(w=>w.products.some(x=>compatible(e,x,w)))){rows.push({company:p.id,reference:ref.id,status:'infeasible',reason:'no compatible products or unavailable'});continue;}
-   const plan=p.warehouses.map(w=>w.products.some(x=>compatible(e,x,w))?[deployment(e.id,ref.strategy)]:[]);
-   rows.push({...pairedEvaluation(p,cat,plan,{...options,baseline}),reference:ref.id,mode});
+   const eligible=p.warehouses.filter(w=>w.products.some(x=>compatible(e,x,w))).sort((a,b)=>b.products.reduce((z,x)=>z+x.record*x.cost,0)-a.products.reduce((z,x)=>z+x.record*x.cost,0)||a.id-b.id);
+   const selected=new Set((scope==='single'?eligible.slice(0,1):eligible).map(w=>w.id));
+   const plan=p.warehouses.map(w=>selected.has(w.id)?[deployment(e.id,ref.strategy)]:[]);
+   rows.push({...pairedEvaluation(p,cat,plan,{...options,baseline}),reference:ref.id,mode,scope});
   }
  }
  return rows;
