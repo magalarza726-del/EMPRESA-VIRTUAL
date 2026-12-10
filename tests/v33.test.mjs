@@ -97,7 +97,7 @@ test('identical specifications yield identical paired financial and inventory ou
  approx(a.decisionNpv,z.decisionNpv);approx(a.iri,z.iri);assert.deepEqual(a.metrics,z.metrics);assert.deepEqual(a.ledger,z.ledger);
 });
 test('all 23 reference configurations conserve units/cash and have matched demand in a short run',()=>{
- const p=fresh(),options={catalogue:cat,days:60,seed},baseline=runEpisode(p,keepPlan(p),options);
+ const p=fresh();for(const w of p.warehouses)for(const [i,x] of w.products.entries()){x.bulk=i===0;x.levelMeasurable=i===0;x.uniformWeight=true;x.regularGeometry=true;}const options={catalogue:cat,days:60,seed},baseline=runEpisode(p,keepPlan(p),options);
  for(const x of REFERENCES){
   const plan=samePlan(p,x.equipmentId,x.strategy),r=runEpisode(p,plan,options);
   assert.equal(r.conservation,0,x.id);approx(r.cashResidual,0,.001);approx(r.potentialRevenue,baseline.potentialRevenue);assert.ok(Number.isFinite(r.decisionNpv),x.id);
