@@ -340,6 +340,44 @@
           "unit": "approx USD starter system cited in study; not full warehouse"
         }
       ]
+    },
+    {
+      "id": "bloomingdales-2009",
+      "type": "university field working paper",
+      "url": "https://rfid.auburn.edu/papers/documents/ItemLevelRFIDApparelBloomingdale.pdf",
+      "page": 16,
+      "table": 5,
+      "supports": [
+        "RFID and barcode effective productivity"
+      ],
+      "values": [
+        {
+          "field": "mean items counted",
+          "value": 10489,
+          "unit": "items"
+        },
+        {
+          "field": "RFID mean count time",
+          "value": 2,
+          "unit": "hours"
+        },
+        {
+          "field": "barcode mean count time",
+          "value": 53,
+          "unit": "hours"
+        },
+        {
+          "field": "reported average RFID throughput",
+          "value": 4767,
+          "unit": "items/hour"
+        },
+        {
+          "field": "reported average barcode throughput",
+          "value": 209,
+          "unit": "items/hour"
+        }
+      ],
+      "observation": "Same apparel items, same day and store, 10-day pilot period; rates cannot be generalized to all products. Effective RFID prior .4–3 units/s includes this context; separate handling/route time makes model task throughput lower than sensor rate."
     }
   ],
   "evidenceGaps": [
