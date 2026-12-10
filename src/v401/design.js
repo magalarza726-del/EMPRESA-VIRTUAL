@@ -12,7 +12,7 @@ export function configure(base,arm){
  if(!Object.hasOwn(ARMS,arm))throw Error('Unknown correction arm');
  const flags=ARMS[arm],c=structuredClone(base),p=c.profile;
  // Use independent deterministic draws, same parameters for all arms sharing a correction.
- const rng=random(derive(base.seed,'401-material',base.index));
+ 
  const material=MATERIALS[p.sector]??[.25,.25,.35];
  if(flags.materials)for(const w of p.warehouses)for(const x of w.products){
   const t=random(derive(base.seed,'401-material-sku',base.index,x.skuIndex));
@@ -28,7 +28,7 @@ export function configure(base,arm){
   const existing=e.id.startsWith('installed-'),ready=existing||q()<.25;
   const price=ready?0:30+470*q(),integration=ready?0:20+180*q();
   return validateEquipment({...e,price,integration,annualMaintenance:10+70*q(),annualLicense:20+100*q(),
-   scanPrice:.0005+.0035*q(),tagPrice:0,lifeYears:Math.min(e.lifeYears,3+Math.round(7*q())),trainingFee:20+100*q(),removalCost:0,salvageFraction:0});
+   scanPrice:.0005+.0035*q(),tagPrice:0,lifeYears:existing?e.lifeYears:Math.min(e.lifeYears,3+Math.round(7*q())),trainingFee:20+100*q(),removalCost:0,salvageFraction:0});
  });
  if(flags.lifecycle)c.catalogue=c.catalogue.map(e=>{
   if(e.family==='manual'||e.id.startsWith('installed-'))return e;
