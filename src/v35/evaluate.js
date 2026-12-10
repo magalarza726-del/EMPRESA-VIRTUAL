@@ -1,6 +1,6 @@
 import {runEpisode} from './enterprise.js';
 import {keepPlan} from '../v33/experiment.js';
-import {quoteTransition,deviceState} from '../v33/transition.js';
+import {quoteTransition,deviceState} from './transition.js';
 import {featureVector,validateEquipment,clamp} from '../v33/catalogue.js';
 import {derive,publicCase} from './design.js';
 import {planFeatures} from './plans.js';
@@ -14,7 +14,7 @@ export function outcome(v){
 export function evaluateCase(c,candidates,{days=3650,repeats=2,workforce='fixed',writeCase=()=>{},writeCandidate=()=>{},writeOutcome=()=>{},writeAnnual=()=>{}}={}){
  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(repeats)||repeats<1||repeats>10)throw Error('Invalid evaluation controls');
  const group=c.marketId+'|'+workforce+'|'+days,base=keepPlan(c.profile);
- writeCase({group,split:c.split,companyId:c.companyId,marketId:c.marketId,stratum:c.stratum,state:c.state,mode:c.mode,band:c.band,source:c.calibrationSource,workforce,days,repeats,features:publicCase(c)});
+ writeCase({group,split:c.split,companyId:c.companyId,marketId:c.marketId,stratum:c.stratum,state:c.state,mode:c.mode,band:c.band,source:c.calibrationSource,workforce,days,repeats,features:{...publicCase(c),decisionContext:{workforce,days}}});
  const output=new Map(candidates.map(p=>[p.id,[]]));
  for(const candidate of candidates)writeCandidate({group,candidate:candidate.id,labels:candidate.labels,kind:candidate.kind,references:candidate.references??[],scope:candidate.scope??null,features:planFeatures(candidate,c.catalogue)});
  for(let r=0;r<repeats;r++){
