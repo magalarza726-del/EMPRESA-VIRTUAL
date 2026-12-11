@@ -1,0 +1,923 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "IRL-AI local prototype",
+    "version": "1.1",
+    "description": "V4.2 synthetic research selector. Cohort-level risk budgets are not calibrated individual probabilities. Independent release gate required."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8765"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Loaded trusted model bundle"
+          }
+        }
+      }
+    },
+    "/recommend": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimate or explicit review_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "413": {
+            "description": "Request too large"
+          },
+          "415": {
+            "description": "Expected JSON"
+          },
+          "500": {
+            "description": "Inference failure"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Request": {
+        "type": "object",
+        "required": [
+          "company",
+          "catalogue"
+        ],
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          },
+          "catalogue": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/Equipment"
+            }
+          },
+          "workforce": {
+            "enum": [
+              "fixed",
+              "adaptive-common",
+              "contract-flex"
+            ]
+          },
+          "plans": {
+            "type": "array",
+            "maxItems": 300,
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "$ref": "#/components/schemas/Deployment"
+                }
+              }
+            }
+          },
+          "riskProfile": {
+            "enum": [
+              "conservative",
+              "balanced",
+              "growth"
+            ],
+            "default": "balanced"
+          }
+        }
+      },
+      "Response": {
+        "type": "object",
+        "required": [
+          "version",
+          "contractVersion",
+          "status",
+          "recommended",
+          "rankedAlternatives",
+          "industrialCalibration",
+          "warnings",
+          "horizonDays",
+          "currency",
+          "riskProfile",
+          "researchGate"
+        ],
+        "properties": {
+          "version": {
+            "const": "4.2"
+          },
+          "contractVersion": {
+            "const": "1.1"
+          },
+          "status": {
+            "enum": [
+              "review_required",
+              "synthetic_model_estimate"
+            ]
+          },
+          "recommended": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Alternative"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rankedAlternatives": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            }
+          },
+          "industrialCalibration": {
+            "const": false
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "horizonDays": {
+            "const": 3650
+          },
+          "currency": {
+            "const": "USD"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "predictionSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "totalInferenceSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "caveat": {
+            "type": "string"
+          },
+          "riskProfile": {
+            "enum": [
+              "conservative",
+              "balanced",
+              "growth"
+            ]
+          },
+          "developmentServiceViolationBudget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.1
+          },
+          "predictedServiceFloor": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "researchGate": {
+            "type": "object",
+            "required": [
+              "passed",
+              "checks"
+            ],
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              },
+              "checks": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Company": {
+        "type": "object",
+        "required": [
+          "sector",
+          "scale",
+          "region",
+          "budget",
+          "laborCost",
+          "workingCapital",
+          "holdingRateDaily",
+          "shortageRate",
+          "warehouses"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sector": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 0
+          },
+          "laborCost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "workingCapital": {
+            "type": "number",
+            "minimum": 0
+          },
+          "discountRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "holdingRateDaily": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shortageRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "renewableBudget": {
+            "type": "boolean"
+          },
+          "initialIri": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "laborPolicy": {
+            "type": "object",
+            "description": "Optional declared labor parameters; see V403 docs and example."
+          },
+          "warehouses": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/Warehouse"
+            }
+          }
+        }
+      },
+      "Warehouse": {
+        "type": "object",
+        "required": [
+          "staff",
+          "capacity",
+          "rackHeightM",
+          "routeDistanceM",
+          "fixedReadDistanceM",
+          "mobileAccess",
+          "droneAllowed",
+          "leadTimeDays",
+          "errorRate",
+          "shrinkRate",
+          "products"
+        ],
+        "properties": {
+          "staff": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "rackHeightM": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 100
+          },
+          "routeDistanceM": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "fixedReadDistanceM": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 100
+          },
+          "mobileAccess": {
+            "type": "boolean"
+          },
+          "droneAllowed": {
+            "type": "boolean"
+          },
+          "leadTimeDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "errorRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shrinkRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "trainingLevel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "reserve": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5
+          },
+          "products": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          "installed": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Deployment"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "ageDays"
+                  ],
+                  "properties": {
+                    "ageDays": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "required": [
+          "id",
+          "record",
+          "price",
+          "cost",
+          "demand",
+          "cv",
+          "volume",
+          "pack",
+          "palletUnits",
+          "zone",
+          "heightM",
+          "metalFraction",
+          "liquidFraction",
+          "occlusion",
+          "weightVariation",
+          "bulk",
+          "levelMeasurable",
+          "uniformWeight",
+          "regularGeometry"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "cost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "demand": {
+            "type": "number",
+            "minimum": 0
+          },
+          "cv": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0.000001
+          },
+          "pack": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "palletUnits": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "zone": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "heightM": {
+            "type": "number",
+            "minimum": 0
+          },
+          "metalFraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "liquidFraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "occlusion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "weightVariation": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "bulk": {
+            "type": "boolean"
+          },
+          "levelMeasurable": {
+            "type": "boolean"
+          },
+          "uniformWeight": {
+            "type": "boolean"
+          },
+          "regularGeometry": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "supplierTags": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "weekly": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "Equipment": {
+        "type": "object",
+        "required": [
+          "id",
+          "family",
+          "platform",
+          "granularity",
+          "region",
+          "available",
+          "erpCompatible",
+          "price",
+          "integration",
+          "annualMaintenance",
+          "annualLicense",
+          "tagPrice",
+          "scanPrice",
+          "lifeYears",
+          "nominalReadsPerSec",
+          "effectiveReadsPerSec",
+          "rangeM",
+          "readProbability",
+          "falsePositiveRate",
+          "availability",
+          "coverage",
+          "setupMinutes",
+          "handlingSeconds",
+          "verifySeconds",
+          "correctionMinutes",
+          "travelMps",
+          "autonomyMinutes",
+          "rechargeMinutes",
+          "operatorFraction",
+          "trainingHoursPerWorker",
+          "trainingFee",
+          "installDays",
+          "removalCost",
+          "salvageFraction",
+          "latencyDays",
+          "prevention",
+          "metalPenalty",
+          "liquidPenalty",
+          "occlusionPenalty",
+          "relativeMeasurementError",
+          "locationErrorM",
+          "tagSeconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "minLength": 1
+          },
+          "granularity": {
+            "enum": [
+              "unit",
+              "case",
+              "pallet",
+              "bulk"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "erpCompatible": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "integration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000000
+          },
+          "annualMaintenance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "annualLicense": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "tagPrice": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "scanPrice": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "lifeYears": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "nominalReadsPerSec": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "effectiveReadsPerSec": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "rangeM": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 1000
+          },
+          "readProbability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "falsePositiveRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "availability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "coverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "setupMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 480
+          },
+          "handlingSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "verifySeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "correctionMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 480
+          },
+          "travelMps": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 20
+          },
+          "autonomyMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "rechargeMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "operatorFraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "trainingHoursPerWorker": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "trainingFee": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "installDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "removalCost": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "salvageFraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "latencyDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "prevention": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "metalPenalty": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "liquidPenalty": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "occlusionPenalty": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "relativeMeasurementError": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "locationErrorM": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "tagSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3600
+          }
+        }
+      },
+      "Strategy": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "none",
+              "cycle",
+              "abc",
+              "periodic",
+              "continuous",
+              "adaptive"
+            ]
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "Deployment": {
+        "type": "object",
+        "required": [
+          "equipmentId",
+          "strategy"
+        ],
+        "properties": {
+          "equipmentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/Strategy"
+          }
+        }
+      },
+      "Alternative": {
+        "type": "object",
+        "required": [
+          "candidate",
+          "plan",
+          "readPolicy",
+          "predictedDelta",
+          "probabilityFeasible",
+          "predictedServiceDelta",
+          "equipmentByWarehouse",
+          "domainWarnings"
+        ],
+        "properties": {
+          "candidate": {
+            "type": "string",
+            "minLength": 1
+          },
+          "plan": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Deployment"
+              }
+            }
+          },
+          "readPolicy": {
+            "enum": [
+              "R2",
+              "R4"
+            ]
+          },
+          "predictedDelta": {
+            "type": "number"
+          },
+          "probabilityFeasible": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "predictedServiceDelta": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "estimatedTransitionCost": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "equipmentByWarehouse": {
+            "type": "array"
+          },
+          "domainWarnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "descriptiveResidualRange": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}
