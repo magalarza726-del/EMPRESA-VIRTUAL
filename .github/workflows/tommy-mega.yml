@@ -1,4 +1,5 @@
 name: Tommy V4.3 MEGA — 1K / 3K / 10K
+# Explicit V5 server import verified in preflight
 on:
   push:
     branches: [development/tommy-v5]
