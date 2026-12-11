@@ -1,0 +1,124 @@
+name: Tommy recoverable 200-company wave
+on:
+  workflow_call:
+    inputs:
+      wave:
+        required: true
+        type: string
+      parallel:
+        required: true
+        type: number
+permissions:
+  contents: read
+  actions: read
+env:
+  OPENBLAS_NUM_THREADS: '2'
+  OMP_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.parallel }}
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Deterministic disjoint company assignment
+        shell: bash
+        env:
+          WAVE: ${{ inputs.wave }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          w=$((10#$WAVE))
+          q=$((SLOT / 5))
+          j=$((SLOT % 5))
+          if (( j < 3 )); then split=train; i=$((w*60+q*3+j)); splitid=0
+          elif (( j == 3 )); then split=validation; i=$((w*20+q)); splitid=1
+          else split=test; i=$((w*20+q)); splitid=2; fi
+          arms=(fixed adaptive-common contract-flex)
+          arm="${arms[$(( (i+w+splitid) % 3 ))]}"
+          {
+            echo "SPLIT=$split"
+            echo "INDEX=$i"
+            echo "START=$((2*i))"
+            echo "ARM=$arm"
+            echo "RAW=raw/v403-data-$split-$i"
+          } >> "$GITHUB_ENV"
+      - name: Full corrected simulation (three markets, two seeds, ten years)
+        run: |
+          node scripts/v43-generate.mjs --seed 43026 --companies-per-split 2 --start-index "$START" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$ARM" --out "$RAW"
+          node scripts/v34-validate.mjs "$RAW"
+      - name: Preserve independently audited full records
+        uses: actions/upload-artifact@v4
+        with:
+          name: tommy-raw-${{ inputs.wave }}-${{ matrix.slot }}
+          path: ${{ env.RAW }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
+      - name: Compact model-ready pack
+        run: |
+          python -m pip install numpy==1.26.4
+          python tommy/pack.py --root raw --split "$SPLIT" --out pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-pack-${{ inputs.wave }}-${{ matrix.slot }}
+          path: pack/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
+  aggregate:
+    needs: simulate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==1.26.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tommy-pack-${{ inputs.wave }}-*
+          path: shards
+          merge-multiple: false
+      - name: Verify complete wave and preserve separated datasets
+        env:
+          WAVE: ${{ inputs.wave }}
+        run: python tommy/wave.py --root shards --out merged --wave "$((10#$WAVE))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-wave-${{ inputs.wave }}-train
+          path: merged/train/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-wave-${{ inputs.wave }}-validation
+          path: merged/validation/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-wave-${{ inputs.wave }}-test
+          path: merged/test/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+          overwrite: true
