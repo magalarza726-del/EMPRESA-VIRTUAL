@@ -1,5 +1,5 @@
 """Unit and actual short-simulator integration tests; no synthetic release approval."""
-import argparse,json,tempfile,threading,urllib.request
+import argparse,json,tempfile,threading,urllib.request,sys
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 import numpy as np
@@ -11,7 +11,8 @@ from provenance import SIZES
 from learn import train_models,predict_all,file_sha
 from fit_mega import tune
 from registry import Registry
-from server import make_handler
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from tommy.server import make_handler
 from api42 import prepare
 
 def units():
