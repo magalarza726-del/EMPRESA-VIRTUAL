@@ -1,0 +1,218 @@
+name: V4.2 final bounded-risk confirmation
+on:
+  push:
+    branches: [development/v4.2-final]
+    paths:
+      - 'v42/**'
+      - 'docs/V42.md'
+      - '.github/workflows/v42-final.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v42-final-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Simulator regression and fresh data smoke
+        run: |
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs tests/v402.test.mjs tests/v403.test.mjs
+          node scripts/v403-generate.mjs --seed 42026 --companies-per-split 1 --start-index 5 --splits test --days 30 --repeats 2 --modes random --workforces fixed --out v42-smoke
+          node scripts/v34-validate.mjs v42-smoke
+      - name: Policy regression and V5 API preflight
+        run: |
+          pip install -r v4/requirements.txt
+          python -m compileall -q v42
+          python v403/test_selector.py
+          python v41/test_runtime.py
+          python v42/test_policy.py
+          node scripts/v41-example.mjs example.json
+          python v42/smoke42.py --base base-models --raw example.json --out preflight.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v42-preflight
+          path: |
+            preflight.json
+            example.json
+            v42-smoke/
+          if-no-files-found: error
+  fit:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-frozen-ensembles
+          path: prior
+          repository: ${{ github.repository }}
+          run-id: '48717921512'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-validation-*
+          path: development
+          repository: ${{ github.repository }}
+          run-id: '48717921512'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-test-*
+          path: development
+          repository: ${{ github.repository }}
+          run-id: '48717921512'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tune only on old data and freeze profiles
+        run: python v42/fit_policy.py --root development --base base-models --previous prior/ensemble.json --out frozen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v42-frozen-policies
+          path: frozen/
+          if-no-files-found: error
+          retention-days: 90
+  dataset:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Independent 10-year confirmation companies
+        env:
+          SLOT: ${{ matrix.slot }}
+        run: |
+          arms=(fixed adaptive-common contract-flex)
+          arm="${arms[$(( SLOT % 3 ))]}"
+          node scripts/v403-generate.mjs --seed 42026 --companies-per-split 2 --start-index "$(( SLOT * 2 ))" --splits test --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$arm" --out v42-data
+          node scripts/v34-validate.mjs v42-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-data-test-${{ matrix.slot }}
+          path: v42-data/
+          if-no-files-found: error
+          retention-days: 90
+  confirm:
+    needs: [fit,dataset]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v42-frozen-policies
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-test-*
+          path: fresh
+      - name: Independent frozen confirmation and research gates
+        run: python v42/confirm.py --root fresh --base base-models --frozen frozen/ensemble.json --out results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v42-independent-results
+          path: results/
+          if-no-files-found: error
+          retention-days: 90
+  v5-package:
+    needs: confirm
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v42-frozen-policies
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: v42-independent-results
+          path: results
+      - name: Package immutable final research selector and test actual API
+        run: |
+          mkdir -p v5-final/models v5-final/reports v5-final/examples v5-final/v4
+          cp -R src scripts v403 v41 v42 v5-final/
+          cp package.json v5-final/
+          cp v4/requirements.txt v5-final/v4/
+          cp docs/V42.md v5-final/README.md
+          cp -R base-models v5-final/models/base
+          cp frozen/ensemble.json results/release.json v5-final/models/
+          cp frozen/policy-audit.json frozen/frontier.json results/*.json results/*.csv v5-final/reports/
+          node scripts/v41-example.mjs v5-final/examples/company.json
+          cd v5-final
+          python v42/smoke42.py --base models/base --ensemble models/ensemble.json --release models/release.json --raw examples/company.json --out reports/api-smoke.json
+          find . -type d -name __pycache__ -prune -exec rm -rf {} +
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS --quiet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v5-final-integration
+          path: v5-final/
+          if-no-files-found: error
+          retention-days: 90
