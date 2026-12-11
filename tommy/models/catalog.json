@@ -1,0 +1,34 @@
+{
+  "version": "5.0",
+  "models": [
+    {
+      "generation": "base",
+      "label": "Tommy Base",
+      "installed": false,
+      "status": "pending",
+      "profiles": {}
+    },
+    {
+      "generation": "1k",
+      "label": "Tommy 1K",
+      "installed": false,
+      "status": "pending",
+      "profiles": {}
+    },
+    {
+      "generation": "3k",
+      "label": "Tommy 3K",
+      "installed": false,
+      "status": "pending",
+      "profiles": {}
+    },
+    {
+      "generation": "10k",
+      "label": "Tommy 10K",
+      "installed": false,
+      "status": "pending",
+      "profiles": {}
+    }
+  ],
+  "default": null
+}
