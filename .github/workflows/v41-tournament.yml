@@ -5,6 +5,7 @@ on:
     paths:
       - 'v41/**'
       - 'scripts/v41-*.mjs'
+      - 'docs/V41.md'
       - '.github/workflows/v41-tournament.yml'
   workflow_dispatch:
 permissions:
@@ -12,7 +13,7 @@ permissions:
   actions: read
 concurrency:
   group: v41-tournament-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   OMP_NUM_THREADS: '2'
   OPENBLAS_NUM_THREADS: '2'
