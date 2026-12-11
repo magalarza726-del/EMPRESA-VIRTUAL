@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, development/v3.0, development/v3.1-audit, development/v3.2-business]
   workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
@@ -44,7 +46,7 @@ jobs:
   batch-evidence:
     name: Example autonomous 10000-company full batch
     needs: tests
-    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip-legacy-batch]')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule' && !contains(github.event.head_commit.message, '[skip-legacy-batch]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,12 +76,32 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: be9245f03dda1ae82d884c098c85554e77f61e96
+          path: _tommy_checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build additive Tommy browser site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOMMY_SOURCE: _tommy_checkout
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          python -m pip install -r _tommy_checkout/v4/requirements.txt
+          bash tommy-pages/build.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: site
 
   deploy:
     name: Deploy GitHub Pages

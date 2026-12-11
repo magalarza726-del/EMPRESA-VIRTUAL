@@ -41,7 +41,7 @@ def estimator(m,cls=False):
             if len(it)!=1:raise ValueError("Multiclass not supported")
             n=it[0].nodes
             if n["is_categorical"].any():raise ValueError("Categorical split unsupported")
-            trees.append({"f":n["feature_idx"].tolist(),"l":n["left"].tolist(),"r":n["right"].tolist(),"cut":n["num_threshold"].tolist(),"v":n["value"].tolist()})
+            trees.append({"f":n["feature_idx"].tolist(),"l":n["left"].tolist(),"r":n["right"].tolist(),"cut":np.nan_to_num(n["num_threshold"],nan=0.,posinf=np.finfo(float).max,neginf=-np.finfo(float).max).tolist(),"v":n["value"].tolist()})
         return {"kind":"boost","baseline":float(m._baseline_prediction.ravel()[0]),"trees":trees,"logistic":cls}
     raise ValueError("Unsupported estimator "+type(m).__name__)
 def export(gen,path,req,out):
@@ -86,8 +86,14 @@ def main():
             if not arts:
                 catalog.append({"generation":g,"label":"Tommy "+("Base" if g=="base" else g.upper()),"installed":False,"status":"pending","profiles":{},"sourceRun":RUNS[g]});continue
             subprocess.run(["gh","run","download",str(RUNS[g]),"--repo","magalarza726-del/EMPRESA-VIRTUAL","--name",NAMES[g],"--dir",str(path)],check=True)
-            entry=export(g,path,req,out/(g+".json.gz"));catalog.append(entry)
-            print("TOMMY_PORTABLE_OK",json.dumps(entry),flush=True)
+            try:
+                entry=export(g,path,req,out/(g+".json.gz"))
+                print("TOMMY_PORTABLE_OK",json.dumps(entry),flush=True)
+            except Exception as exc:
+                (out/(g+".json.gz")).unlink(missing_ok=True)
+                entry={"generation":g,"label":"Tommy "+("Base" if g=="base" else g.upper()),"installed":False,"status":"invalid_bundle","profiles":{},"sourceRun":RUNS[g],"error":"Exportación pendiente de verificación"}
+                print("TOMMY_PORTABLE_REJECTED",g,repr(exc),flush=True)
+            catalog.append(entry)
     valid=[a["generation"] for a in catalog if a["installed"] and a["profiles"].get("balanced",{}).get("passed")]
     (out/"catalog.json").write_text(json.dumps({"version":"5.0","models":catalog,"default":valid[-1] if valid else None},ensure_ascii=False,indent=2))
 if __name__=="__main__":main()
