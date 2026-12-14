@@ -21,9 +21,9 @@ test('paired stress outcomes are deterministic, audited and keep is available',(
  const d=design({index:0}),opts={days:3,repeats:2};
  const a=evaluate(d,{},opts),b=evaluate(d,{},opts);assert.deepEqual(a,b);
  assert.ok(a.ranking.some(p=>p.labels.includes('keep')&&p.delta===0));
- const s=stress(d,opts);assert.equal(s.scenarios.length,7);assert.ok(s.scenarios.every(x=>x.regretWithinFixedPortfolio>=-1e-8));
+ const s=stress(d,opts);assert.equal(s.scenarios.length,9);assert.ok(s.scenarios.every(x=>x.regretWithinFixedPortfolio>=-1e-8));
 });
 test('small actual sensitivity pilot is finite and has auditable outcomes',()=>{
  const s=simulationSensitivity(design(),{days:3,repeats:1},{method:'morris',trajectories:2});
- assert.equal(s.result.evaluations,12);assert.ok(s.ledger.every(x=>Number.isFinite(x.delta)));assert.equal(s.factors.length,5);
+ assert.equal(s.result.evaluations,18);assert.ok(s.ledger.every(x=>Number.isFinite(x.delta)));assert.equal(s.factors.length,8);
 });

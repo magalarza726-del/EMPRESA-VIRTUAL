@@ -45,4 +45,12 @@ class ScientificTests(unittest.TestCase):
         a=[{"firm":str(i),"group":str(i),**{k:1 for k in keys}} for i in range(4)]
         b=[{"firm":str(i),"group":str(i),**{k:0 for k in keys}} for i in range(4)]
         self.assertEqual(pair_bootstrap(a,b,20)["normalizedRegret"]["ci95"],[1.,1.])
+    def test_actual_stress_fallback(self):
+        from model_stress import compare
+        k={"candidate":"keep","kind":"keep","feasible":True,"delta":0.,"serviceDelta":0.,"iriDelta":0.}
+        a={**k,"candidate":"a","kind":"single","delta":10.}
+        report={"data":{"referenceRequest":{"candidates":[k,a]},"scenarios":[{"name":"reference","multipliers":{},"ranking":[k,a],"best":a}]}}
+        dec={"generation":"base","model":"frozen","riskProfile":"balanced","rankedAlternatives":[a],"recommended":None,"status":"review_required","warnings":["domain"]}
+        s=compare(report,dec);self.assertTrue(s["abstained"]);self.assertEqual(s["scenarios"][0]["regret"],10.)
+        self.assertEqual(s["scenarios"][0]["rawTopRegret"],0.)
 if __name__=="__main__":unittest.main()
