@@ -6,19 +6,31 @@ on:
     paths:
       - '.github/workflows/tommy-mega.yml'
   workflow_dispatch:
+    inputs:
+      resume:
+        description: 'Explicitly resume scientific MEGA after review'
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
 concurrency:
   group: tommy-mega-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   OPENBLAS_NUM_THREADS: '2'
   OMP_NUM_THREADS: '2'
   MKL_NUM_THREADS: '2'
   PYTHONUNBUFFERED: '1'
 jobs:
+  paused:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.resume != true }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'MEGA paused; existing artifacts retained.'
   verify:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.resume == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
