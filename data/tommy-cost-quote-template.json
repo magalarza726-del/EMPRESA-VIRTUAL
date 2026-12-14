@@ -1,0 +1,27 @@
+{
+  "datasetId": "REPLACE_WITH_DATASET_ID",
+  "synthetic": true,
+  "quotes": [
+    {
+      "quoteId": "DEMO-QUOTE-1",
+      "equipmentReference": "rfid_hand",
+      "equipmentModel": "DEMO-MODEL",
+      "region": "EC",
+      "currency": "USD",
+      "date": "YYYY-MM-DD",
+      "sourceRef": "REPLACE_WITH_REDACTED_QUOTE",
+      "quantity": 1,
+      "taxIncluded": null,
+      "shippingIncluded": null,
+      "hardware": null,
+      "integration": null,
+      "installation": null,
+      "trainingFee": null,
+      "annualMaintenance": null,
+      "annualLicense": null,
+      "tagPricePerUnit": null,
+      "removalCost": null,
+      "notes": "Null = unknown/not quoted, never assume zero. Template only; no fabricated commercial values."
+    }
+  ]
+}

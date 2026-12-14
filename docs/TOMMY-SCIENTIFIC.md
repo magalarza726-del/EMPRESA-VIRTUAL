@@ -51,3 +51,10 @@ Use candidate=<candidate ID from stress report> to lock a plan; longer horizon a
 To evaluate Tommy itself under actual outcomes, produce a stress report with days=3650, then:
     python tommy/model_stress.py --report stress.json --models models --generation base --out model-stress.json
 The frozen selector receives the reference observable case and a fixed candidate portfolio. The locked recommendation is evaluated under all shocks; abstention uses keep and is reported separately from the ungated first candidate. The command rejects short-horizon pilots. Demand perturbation changes actual demand from day 0 without recomputing ERP replenishment thresholds. No test cohort is used for this development lab.
+
+## V5.7 field evidence ingestion
+The audit accepts real measurement sessions after a declared protocol. Use data/tommy-field-measurement-template.json as the schema example (synthetic demo only). Each row is one independent audit session with truth and observed quantities, covered locations, elapsed and operator time, optional registration latency and matched unique-ID confusion counts. Record the equipment model, granularity, region, condition stratum, source reference and pseudonymous firm/site IDs. Calibration and external validation must be disjoint by firm. Report equal-firm estimates with firm-cluster bootstrap intervals when at least five firms contribute (still exploratory for small samples). Do not treat these estimates as calibrated probabilities or causal effects.
+
+    python tommy/calibration.py --input measurements.json --out measurement-audit.json
+
+Use data/tommy-cost-quote-template.json for collecting actual LATAM hardware/integration/training/maintenance/tag quotes. It is a collection template only, not an imported calibration dataset. No automatic update of simulator priors. A researcher must map each measurement to the corresponding physics parameter and approve its scope, distribution and uncertainty, then freeze those values before an independent validation. Never mark synthetic demo rows as measured data.

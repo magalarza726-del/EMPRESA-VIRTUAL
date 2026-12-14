@@ -33,6 +33,7 @@ jobs:
           python v41/test_runtime.py
           python v42/test_policy.py
           python tommy/test_scientific.py
+          python tommy/test_calibration.py
           python tommy/evidence.py --out evidence.json
       - name: Independent simulator verification and bounded exploratory pilots
         run: |
@@ -43,6 +44,7 @@ jobs:
           node scripts/tommy-scientific-lab.mjs mode=morris days=3 repeats=1 trajectories=2 out=scientific-reports/morris.json
           node scripts/tommy-scientific-lab.mjs mode=sobol days=3 repeats=1 n=4 out=scientific-reports/sobol.json
           node scripts/tommy-evidence-inventory.mjs scientific-reports/parameter-inventory.json
+          python tommy/calibration.py --input data/tommy-field-measurement-template.json --out scientific-reports/field-audit-synthetic-demo.json
       - name: Verify scientific endpoints with immutable official Base model
         env:
           GH_TOKEN: ${{ github.token }}

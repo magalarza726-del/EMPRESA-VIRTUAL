@@ -1,0 +1,30 @@
+{
+  "datasetId": "REPLACE_WITH_DATASET_ID",
+  "synthetic": true,
+  "measurementProtocol": "EXAMPLE ONLY: audited full target area at a defined cutoff, reconciled movements, unique ID truth; replace with actual protocol reference",
+  "sessions": [
+    {
+      "sessionId": "DEMO-SESSION-1",
+      "firmId": "DEMO-FIRM-1",
+      "siteId": "DEMO-SITE-1",
+      "equipmentReference": "rfid_hand",
+      "equipmentModel": "DEMO-MODEL",
+      "region": "EC",
+      "conditionStratum": "example_only",
+      "granularity": "unit",
+      "split": "calibration",
+      "truthMethod": "Example independently reconciled physical count",
+      "sourceRef": "SYNTHETIC_EXAMPLE_NOT_FIELD_EVIDENCE",
+      "trueQty": 100,
+      "observedQty": 98,
+      "eligibleLocations": 10,
+      "visitedLocations": 9,
+      "elapsedSeconds": 600,
+      "operatorSeconds": 600,
+      "registrationLatencySeconds": 30,
+      "truePositiveIds": 97,
+      "falsePositiveIds": 1,
+      "falseNegativeIds": 3
+    }
+  ]
+}
