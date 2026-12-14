@@ -54,7 +54,33 @@ jobs:
             echo "ARM=$arm"
             echo "RAW=raw/v403-data-$split-$i"
           } >> "$GITHUB_ENV"
+      - name: Recover existing audited raw and pack from original MEGA
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAVE: ${{ inputs.wave }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          set -euo pipefail
+          echo "raw=false" >> "$GITHUB_OUTPUT"
+          echo "pack=false" >> "$GITHUB_OUTPUT"
+          case "$WAVE" in 00|01|05|06|15|16) ;; *) exit 0 ;; esac
+          for kind in raw pack; do
+            name="tommy-$kind-$WAVE-$SLOT"
+            id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/48849037256/artifacts?per_page=100&name=$name" --jq '.artifacts[] | select(.expired == false) | .id')
+            if [[ -z "$id" ]]; then continue; fi
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Duplicate $name"; exit 1; }
+            dest=pack
+            if [[ "$kind" == raw ]]; then dest="$RAW"; fi
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > recovered.zip
+            unzip -q recovered.zip -d "$dest"
+            rm recovered.zip
+            if [[ "$kind" == raw ]]; then node scripts/v34-validate.mjs "$RAW"; fi
+            echo "$kind=true" >> "$GITHUB_OUTPUT"
+          done
       - name: Full corrected simulation (three markets, two seeds, ten years)
+        if: steps.recover.outputs.raw != 'true'
         run: |
           node scripts/v43-generate.mjs --seed 43026 --companies-per-split 2 --start-index "$START" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$ARM" --out "$RAW"
           node scripts/v34-validate.mjs "$RAW"
@@ -68,6 +94,7 @@ jobs:
           retention-days: 90
           overwrite: true
       - name: Compact model-ready pack
+        if: steps.recover.outputs.pack != 'true' || steps.recover.outputs.raw != 'true'
         run: |
           python -m pip install numpy==1.26.4
           python tommy/pack.py --root raw --split "$SPLIT" --out pack
