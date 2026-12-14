@@ -12,7 +12,7 @@ async function init(){
  return py;
 }
 self.onmessage=async e=>{
- const {id,model,prepared,profile}=e.data;
+ const {id,model,prepared,profile,mode='recommend'}=e.data;
  try{
    if(!runtime)runtime=init().catch(e=>{runtime=null;throw e});
    const py=await runtime;
@@ -26,8 +26,8 @@ self.onmessage=async e=>{
      py.globals.set("clear_gen",model.generation);py.runPython("from portable import BUNDLES\nBUNDLES.pop(clear_gen, None)");py.globals.delete("clear_gen");
      downloaded.set(model.generation,digest);
    }
-   py.globals.set("request_path",name);py.globals.set("generation_id",model.generation);py.globals.set("request_json",JSON.stringify(prepared));py.globals.set("request_profile",profile);
-   const result=await py.runPythonAsync("run_file(request_path,generation_id,request_json,request_profile)");
+   py.globals.set("request_path",name);py.globals.set("generation_id",model.generation);py.globals.set("request_json",JSON.stringify(prepared));py.globals.set("request_profile",profile);py.globals.set("request_mode",mode);
+   const result=await py.runPythonAsync("run_file(request_path,generation_id,request_json,request_profile,request_mode)");
    self.postMessage({id,result:JSON.parse(result)});
  }catch(err){self.postMessage({id,error:String(err.message||err).slice(0,1500)})}
 };

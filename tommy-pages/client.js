@@ -17,6 +17,23 @@ export async function request(url,options){
  if(!selected.length&&!compare)throw Error("Todavía no hay un modelo publicado para este perfil. Consulta el estado de las generaciones.");
  if(!selected.length)return {results:[],unavailable:catalog.models,default:choose(riskProfile)};
  const {prepare}=await import("./runtime/scripts/prepare.mjs");const prepared=prepare(companyInput);
+ if(url==="/api/explain"){
+   const e=await invoke({model:selected[0],prepared,profile:riskProfile,mode:"explain"});
+   e.modelIdentity.portableSHA256=selected[0].sha256;return e;
+ }
+ if(url==="/api/stress"){
+   const scenarios={reference:{},wage_low:{laborCost:.75},wage_high:{laborCost:1.5},budget_low:{budget:.5},budget_high:{budget:1.5},demand_low:{demand:.7},demand_high:{demand:1.3},error_high:{errorRate:1.5},combined:{laborCost:1.5,budget:.7,demand:.7,errorRate:1.5}};
+   const out=[];
+   for(const [scenario,multipliers] of Object.entries(scenarios)){
+     const raw=structuredClone(companyInput),c=raw.company;
+     for(const [k,m] of Object.entries(multipliers)){
+       if(k==="laborCost"||k==="budget"){if(Number.isFinite(c[k]))c[k]*=m}
+       else for(const w of c.warehouses){if(k==="errorRate"&&Number.isFinite(w[k]))w[k]=Math.min(1,w[k]*m);if(k==="demand")for(const p of w.products)if(Number.isFinite(p.demand))p.demand*=m}
+     }
+     try{const q=await invoke({model:selected[0],prepared:prepare(raw),profile:riskProfile});const p=q.rankedAlternatives[0];out.push({scenario,multipliers,status:q.status,candidate:p.candidate,labels:p.labels,predictedDelta:p.predictedDelta,service:p.predictedServiceDelta,score:p.probabilityFeasible,warnings:q.warnings})}catch(e){if(scenario==="reference")throw e;out.push({scenario,multipliers,status:"invalid_scenario",error:e.message})}
+   }
+   return {version:"5.2-experimental-web",generation:selected[0].generation,portableSHA256:selected[0].sha256,profile:riskProfile,scenarios:out,caveat:"Sensibilidad de predicciones, no resultados de simulación bajo estrés ni validación industrial."};
+ }
  const results=[],unavailable=compare?catalog.models.filter(m=>!m.installed):[];
  for(const model of selected){try{results.push(await invoke({model,prepared,profile:riskProfile}))}catch(e){if(!compare)throw e;unavailable.push({...model,error:e.message})}}
  return compare?{results,unavailable,default:choose(riskProfile),applicationVersion:"5.0",riskProfile,caveat:"Comparación de estimaciones, no de resultados observados."}:results[0];

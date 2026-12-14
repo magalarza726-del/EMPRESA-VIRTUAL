@@ -53,6 +53,14 @@ try:
         page.wait_for_function("!document.querySelector('#compare').disabled",timeout=240000)
         assert page.locator("#results h3").count()==len(available)
         assert page.locator("#download").is_enabled()
+        page.click("#explain")
+        page.wait_for_function("!document.querySelector('#explain').disabled",timeout=240000)
+        assert page.locator("#status").inner_text()=="Análisis finalizado.",page.locator("#status").inner_text()
+        assert page.locator("#results h3").count()==2
+        page.click("#stress")
+        page.wait_for_function("!document.querySelector('#stress').disabled",timeout=240000)
+        assert page.locator("#status").inner_text()=="Análisis finalizado.",page.locator("#status").inner_text()
+        assert "combined" in page.locator("#results pre").inner_text()
         browser.close()
     print("TOMMY_PAGES_BROWSER_OK",json.dumps({"testedGenerations":[x["generation"] for x in available],"testFixtureOnly":fixture is not None}),flush=True)
 finally:
