@@ -32,4 +32,17 @@ class ScientificTests(unittest.TestCase):
         d=dictionary()
         self.assertEqual(len(d["projection"]),len(KEYS))
         self.assertTrue(all(not x["independentValidation"] for x in d["fields"]))
+    def test_tree_reconstruction(self):
+        from sklearn.ensemble import HistGradientBoostingRegressor,ExtraTreesRegressor
+        from tree_trace import trace_regressor
+        X=np.arange(100,dtype=np.float32).reshape(-1,1);y=X.ravel()**2
+        for m in [HistGradientBoostingRegressor(max_iter=5),ExtraTreesRegressor(n_estimators=5,random_state=1)]:
+            m.fit(X,y);t=trace_regressor(m,X[42],["x"])
+            self.assertAlmostEqual(t["prediction"],t["reconstructed"],places=4)
+    def test_paired_bootstrap(self):
+        from benchmark import pair_bootstrap
+        keys=("normalizedRegret","realizedDelta","infeasible","serviceViolation","top1")
+        a=[{"firm":str(i),"group":str(i),**{k:1 for k in keys}} for i in range(4)]
+        b=[{"firm":str(i),"group":str(i),**{k:0 for k in keys}} for i in range(4)]
+        self.assertEqual(pair_bootstrap(a,b,20)["normalizedRegret"]["ci95"],[1.,1.])
 if __name__=="__main__":unittest.main()

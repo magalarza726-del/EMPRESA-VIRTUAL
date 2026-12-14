@@ -26,4 +26,10 @@ python tommy/glass.py confirm --root DATASET --frozen glass-frozen --out glass-t
 7. Publish model cards, hashes, reproducible environment and precise simulator equations. Do not claim novel method without literature comparison.
 
 ## Limits
-No real firm outcomes, no calibrated probability guarantee, no universal optimal technology. Grouped attributions use hybrid feature states and may be correlated; use stress inputs to examine feasible interventions. No full tree viewer, global sensitivity execution, industrial field study, or Pages promotion yet. Do not reuse test results to select future methods.
+No real firm outcomes, no calibrated probability guarantee, no universal optimal technology. Grouped attributions use hybrid feature states and may be correlated; use stress inputs to examine feasible interventions. No graphical tree viewer, global sensitivity execution, industrial field study, or Pages promotion yet. Do not reuse test results to select future methods.
+
+## Actual tree paths and common independent benchmark
+The economic tree trace reconstructs actual fitted predictions and checks numerical parity. For HGB it includes initial value and every tree leaf contribution; for forests the average. Values and thresholds use transformed model units. The JSON report provides the full route, not a simplified causal explanation.
+Reserve seed 54026 for the independent common holdout, never use it to tune. Use scripts/v43-generate.mjs with --splits test --seed 54026 --days 3650 --repeats 2 (and explicit preregistered counts, modes, workforce). Audit each raw shard. No such simulation is started by this branch.
+python tommy/benchmark.py --root FRESH_RAW --models models --glass glass-frozen --out common-test
+Reports paired bootstrap intervals by company, tail regret, subgroups, calibration, baselines, model/decision identities. Glass ablations are separate frozen models. A minimum of 20 firms is only exploratory; target at least 200 and preregister sample size.

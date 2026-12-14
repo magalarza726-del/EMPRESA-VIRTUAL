@@ -86,6 +86,10 @@ def explain(registry,req,g="auto",profile="balanced"):
         attribution=shapley_groups(x,ref,keys,predict)
         p=result["rankedAlternatives"][0]
         if not np.allclose(attribution["modelPrediction"],[p["probabilityFeasible"],p["predictedDelta"],p["predictedServiceDelta"]],rtol=1e-6,atol=.02):raise ValueError("Explanation/predictor parity failed")
+    tree_trace=None
+    if top["kind"]!="keep":
+        from tree_trace import economic_trace
+        tree_trace=economic_trace(sel,g,spec,features(top),project(f,top["features"],top["readPolicy"]),scale)
     model_identity={"generation":g,"frozenConfigSHA256":digest(sel.config),"releaseSHA256":digest(sel.release),"members":spec["members"]}
-    return {"version":"5.1-experimental","inputSHA256":digest(req),"preparedInput":req,"modelIdentity":model_identity,"decision":result,"trace":trace,"attribution":attribution,
+    return {"version":"5.1-experimental","inputSHA256":digest(req),"preparedInput":req,"modelIdentity":model_identity,"decision":result,"trace":trace,"attribution":attribution,"economicTreeTrace":tree_trace,
             "caveat":"Explanations are relative to the keep feature vector, not a population expectation. The keep decision itself is forced to zero. Correlated hybrid features may be unrealistic. No causal or industrial claim."}
