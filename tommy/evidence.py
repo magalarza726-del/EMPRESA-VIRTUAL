@@ -1,7 +1,7 @@
 """V5.4: inventory of observable fields. Explicitly distinguish provenance from validation."""
 import json,argparse
-from features import COMPANY,LABOR,WAREHOUSE,PRODUCT,EQUIPMENT
 from projection import KEYS,SCHEMA
+from features import COMPANY,LABOR,WAREHOUSE,PRODUCT,EQUIPMENT
 from scientific import category
 UNITS={"sku":"distinct SKU","budget":"USD","workingCapital":"USD","wage":"USD/hour","price":"USD","cost":"USD","laborCost":"USD/hour","demandEstimate":"units/day","record":"units","leadTimeDays":"days","latencyDays":"days","lifeYears":"years","rangeM":"m","rackHeightM":"m","routeDistanceM":"m","fixedReadDistanceM":"m","nominalReadsPerSec":"reads/s","effectiveReadsPerSec":"reads/s","setupMinutes":"min","handlingSeconds":"s","verifySeconds":"s","trainingHoursPerWorker":"hours/worker","trainingFee":"USD","annualMaintenance":"USD/year","annualLicense":"USD/year","tagPrice":"USD/tag","scanPrice":"USD/read","coverage":"fraction","availability":"fraction","readProbability":"fraction","falsePositiveRate":"fraction","metalFraction":"fraction","liquidFraction":"fraction","occlusion":"fraction"}
 def dictionary():

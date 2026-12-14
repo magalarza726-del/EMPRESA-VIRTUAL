@@ -17,4 +17,19 @@ class ScientificTests(unittest.TestCase):
         self.assertEqual(x["company"]["laborCost"],8)
         self.assertEqual(x["company"]["warehouses"][0]["errorRate"],1)
         self.assertEqual(r["company"]["laborCost"],4)
+    def test_glass_rules_and_predictions(self):
+        from projection import KEYS
+        from glass import fit_tree,predict
+        X=np.zeros((100,len(KEYS)),dtype=np.float32);X[:,0]=np.arange(100)
+        rows=[{"candidate":str(i),"kind":"single","firm":str(i//5),"samplingWeight":1.,"scale":10000.,"feasible":i%2==0,"delta":i*10.,"service":i/1000} for i in range(100)]
+        b=fit_tree(X,rows);p=predict(b,X,rows)
+        self.assertEqual(len(p),100)
+        self.assertLessEqual(b["value"].get_depth(),4)
+        self.assertTrue(all(np.isfinite(x["predictedDelta"]) for x in p))
+    def test_evidence(self):
+        from evidence import dictionary
+        from projection import KEYS
+        d=dictionary()
+        self.assertEqual(len(d["projection"]),len(KEYS))
+        self.assertTrue(all(not x["independentValidation"] for x in d["fields"]))
 if __name__=="__main__":unittest.main()

@@ -34,6 +34,16 @@ jobs:
           python v42/test_policy.py
           python tommy/test_scientific.py
           python tommy/evidence.py --out evidence.json
+      - name: Verify scientific endpoints with immutable official Base model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models/tommy-base
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > official-base.zip
+          unzip -q official-base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          node scripts/v41-example.mjs example.json
+          python tommy/scientific_smoke.py models example.json
       - uses: actions/upload-artifact@v4
         with:
           name: tommy-scientific-evidence-inventory
