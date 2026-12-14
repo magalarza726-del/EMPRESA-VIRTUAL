@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from projection import ROOT
 from registry import Registry
 from api42 import prepare
+from scientific import explain
+from stress_lab import stress
 MAX_BYTES=4*1024*1024
 
 def make_handler(registry):
@@ -34,7 +36,7 @@ def make_handler(registry):
             if not self.local_host():self.send_json(403,{"error":"local_only"});return
             origin=self.headers.get("Origin")
             if origin and origin!="http://"+self.headers.get("Host",""):self.send_json(403,{"error":"same_origin_required"});return
-            if self.path not in ("/api/recommend","/api/compare"):self.send_json(404,{"error":"not_found"});return
+            if self.path not in ("/api/recommend","/api/compare","/api/explain","/api/stress"):self.send_json(404,{"error":"not_found"});return
             try:
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BYTES:self.send_json(413,{"error":"invalid_body_size"});return
@@ -42,8 +44,12 @@ def make_handler(registry):
                 raw=json.loads(self.rfile.read(n))
                 profile=raw.get("riskProfile","balanced")
                 with lock:
-                    req=prepare(raw["companyInput"])
-                    data=registry.compare(req,profile) if self.path=="/api/compare" else registry.recommend(req,raw.get("generation","auto"),profile)
+                    g=raw.get("generation","auto")
+                    if self.path=="/api/stress":data=stress(registry,raw["companyInput"],g,profile)
+                    else:
+                        req=prepare(raw["companyInput"])
+                        if self.path=="/api/explain":data=explain(registry,req,g,profile)
+                        else:data=registry.compare(req,profile) if self.path=="/api/compare" else registry.recommend(req,g,profile)
                 self.send_json(200,data)
             except (ValueError,KeyError,TypeError,IndexError,FileNotFoundError,subprocess.TimeoutExpired) as e:self.send_json(400,{"error":"invalid_request","message":str(e)[:1200]})
             except Exception:self.send_json(500,{"error":"inference_failed","message":"Check model installation and runtime logs."})
