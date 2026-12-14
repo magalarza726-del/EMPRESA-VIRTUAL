@@ -1,0 +1,141 @@
+name: Tommy V5.8 validation tournament
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-validation-tournament.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-validation-v58
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: |
+          node --test tests/tommy-scientific.test.mjs
+          python tommy/test_scientific.py
+          python tommy/test_calibration.py
+          node scripts/tommy-validation-tournament.mjs pilot 0 pilot.json
+          python -m compileall -q tommy
+  stress:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-validation-tournament.mjs stress ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v58-stress-${{ matrix.index }}
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+  sensitivity:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        method: [morris,sobol]
+        index: [0,5,7,12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-validation-tournament.mjs ${{ matrix.method }} ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v58-${{ matrix.method }}-${{ matrix.index }}
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+  convergence:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-validation-tournament.mjs convergence ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v58-convergence-${{ matrix.index }}
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+  aggregate:
+    needs: [stress,sensitivity,convergence]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Fetch exact complete cohort and immutable Base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "reports/$name"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > report.zip
+            unzip -q report.zip -d "reports/$name"
+            rm report.zip
+          }
+          for i in $(seq 0 27); do get "v58-stress-$i"; done
+          for i in 0 5 7 12; do get "v58-morris-$i"; get "v58-sobol-$i"; done
+          for i in $(seq 0 7); do get "v58-convergence-$i"; done
+          mkdir -p models/tommy-base
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > official-base.zip
+          unzip -q official-base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+      - run: python tommy/validation_tournament.py --root reports --models models --commit "$GITHUB_SHA" --out final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-v58-validation-final
+          path: final/
+          if-no-files-found: error
+          retention-days: 90
