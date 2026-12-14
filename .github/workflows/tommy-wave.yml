@@ -89,11 +89,22 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install numpy==1.26.4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: tommy-pack-${{ inputs.wave }}-*
-          path: shards
-          merge-multiple: false
+      - name: Download all wave packs using paginated REST API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAVE: ${{ inputs.wave }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name, .id] | @tsv' > artifacts.tsv
+          for slot in $(seq 0 99); do
+            name="tommy-pack-$WAVE-$slot"
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact: $name"; exit 1; }
+            mkdir -p "shards/$name"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > pack.zip
+            unzip -q pack.zip -d "shards/$name"
+            rm pack.zip
+          done
       - name: Verify complete wave and preserve separated datasets
         env:
           WAVE: ${{ inputs.wave }}
