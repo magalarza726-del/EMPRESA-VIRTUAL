@@ -1,0 +1,29 @@
+# Tommy V5.1–V5.5 scientific development
+
+Status: experimental implementation, not a new trained release. Original 1K/3K/10K MEGA paused by request; do not launch it automatically. Preserve runs 48849037256 and 49354880418 and all original artifacts. Base is frozen V4.2. No industrial calibration claim.
+
+## Implemented modules
+- V5.1 /api/explain: actual frozen model predictions, ranking replay, every candidate's explicit exclusion filters, input and model-config digests, grouped permutation Shapley estimates relative to keep features; not TreeSHAP, not causal, not a realistic intervention. Keep is forced by decision rule, its raw counterfactual prediction need not be zero. Export JSON locally. No company input is uploaded.
+- V5.2 /api/stress: nine actual prepared-input scenarios, fixed generation/profile, same prediction engine, invalid scenarios and warnings reported. These are changes in predicted decisions, NOT observed performance under stress.
+- V5.3 glass.py: three depth-4 trees, fit train, select risk policy only on validation, freeze, verify provenance and hashes before confirm on test; rules in signed-log units; normalized targets and calibration diagnostics. Manual/keep comparators. Supports 1K and 3K initially; no model published or trained by default. --omit accepts feature groups for planned ablations; predeclare them.
+- V5.4 evidence.py: generated dictionary of fields and compact projection, unverified values explicitly null. Parameter-by-parameter empirical source audit remains open.
+- V5.5 technical CI: old and new unit tests, bounded pilot and documentation. A successful CI is software verification, not empirical validation.
+
+## Commands
+From checkout, python -m pip install -r v4/requirements.txt
+python tommy/server.py --models-root models
+python tommy/evidence.py --out evidence.json
+python tommy/glass.py fit --root DATASET --generation 1k --out glass-frozen
+python tommy/glass.py confirm --root DATASET --frozen glass-frozen --out glass-test
+
+## Preregister before resuming
+1. Freeze simulator source, source catalog, seeds, scenarios, labels, loss definitions, confidence intervals and primary normalized regret. Explicitly label all simulation assumptions.
+2. Validate physical/cash invariants against hand-computed small deterministic cases. Audit common random numbers and no hidden-state inputs.
+3. Compare Base, HGB, Extra Trees, committee, Glass, manual and keep on identical fresh firms, not previous test reused for tuning. Use cluster bootstrap by firm, report worst groups, tails, feasibility score calibration, service, runtime and bytes. Reserve final holdout not used for model redesign.
+4. Stress outcomes, not just predictions: independent simulator variants, out-of-region and out-of-sector holdouts, correlated parameter shifts, stock/demand shocks, missing/noisy observations, sensitivity to seed count and horizons; run once protocol is frozen. Global Morris/Sobol require explicit distributions and dependence assumptions; do not run on unvalidated arbitrary bounds as industrial evidence.
+5. Parameter evidence: manufacturer nominal throughput is not inventory accuracy. Collect LATAM quotes, measured time, paired ERP/physical counts, errors and operational cost, uncertainty and provenance. Historical V2 PDF p1 vs p2 metrics require source reconciliation; do not assume weighting explains difference.
+6. Perform external validation of mechanisms with independent industrial data and prospective pilots. Separate claims about simulation prediction and actual causal effectiveness. Sequential optimal replacement remains outside current selector.
+7. Publish model cards, hashes, reproducible environment and precise simulator equations. Do not claim novel method without literature comparison.
+
+## Limits
+No real firm outcomes, no calibrated probability guarantee, no universal optimal technology. Grouped attributions use hybrid feature states and may be correlated; use stress inputs to examine feasible interventions. No full tree viewer, global sensitivity execution, industrial field study, or Pages promotion yet. Do not reuse test results to select future methods.

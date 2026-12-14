@@ -1,0 +1,41 @@
+name: Tommy scientific technical verification
+on:
+  push:
+    branches: [development/tommy-scientific]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-scientific-technical
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: python -m compileall -q tommy
+      - run: node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs tests/v402.test.mjs tests/v403.test.mjs
+      - run: |
+          python v403/test_selector.py
+          python v41/test_runtime.py
+          python v42/test_policy.py
+          python tommy/test_scientific.py
+          python tommy/evidence.py --out evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-scientific-evidence-inventory
+          path: evidence.json
+          if-no-files-found: error
