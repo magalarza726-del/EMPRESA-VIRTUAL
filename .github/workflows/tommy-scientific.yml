@@ -34,6 +34,15 @@ jobs:
           python v42/test_policy.py
           python tommy/test_scientific.py
           python tommy/evidence.py --out evidence.json
+      - name: Independent simulator verification and bounded exploratory pilots
+        run: |
+          node --test tests/tommy-scientific.test.mjs
+          mkdir -p scientific-reports
+          node scripts/tommy-scientific-lab.mjs mode=audit out=scientific-reports/analytical.json
+          node scripts/tommy-scientific-lab.mjs mode=stress days=7 repeats=2 out=scientific-reports/stress.json
+          node scripts/tommy-scientific-lab.mjs mode=morris days=3 repeats=1 trajectories=2 out=scientific-reports/morris.json
+          node scripts/tommy-scientific-lab.mjs mode=sobol days=3 repeats=1 n=4 out=scientific-reports/sobol.json
+          node scripts/tommy-evidence-inventory.mjs scientific-reports/parameter-inventory.json
       - name: Verify scientific endpoints with immutable official Base model
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,5 +56,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tommy-scientific-evidence-inventory
-          path: evidence.json
+          path: |
+            evidence.json
+            scientific-reports/
           if-no-files-found: error

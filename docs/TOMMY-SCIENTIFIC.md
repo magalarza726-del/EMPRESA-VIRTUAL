@@ -33,3 +33,17 @@ The economic tree trace reconstructs actual fitted predictions and checks numeri
 Reserve seed 54026 for the independent common holdout, never use it to tune. Use scripts/v43-generate.mjs with --splits test --seed 54026 --days 3650 --repeats 2 (and explicit preregistered counts, modes, workforce). Audit each raw shard. No such simulation is started by this branch.
 python tommy/benchmark.py --root FRESH_RAW --models models --glass glass-frozen --out common-test
 Reports paired bootstrap intervals by company, tail regret, subgroups, calibration, baselines, model/decision identities. Glass ablations are separate frozen models. A minimum of 20 firms is only exploratory; target at least 200 and preregister sample size.
+
+## V5.6 simulator verification and sensitivity
+The new src/scientific modules do not alter the historical engine or frozen labels. Independent deterministic oracles calculate payroll, stock carrying cost, acquisition/training cash flow, discount and terminal asset/inventory value by hand-equivalent formulas; additional invariants verify accounting, continuity and physical bounds. The historical zero-demand convention is inconsistent (episode service=1; annual service=0); it is documented, not silently changed in the historical engine. Report such periods separately before future retraining.
+
+The lab evaluates a fixed subset of actual plans (keep, manual, barcode, RFID handheld, drone RFID when present), using common event seeds and the original engine. Stress reports compare the reference-best plan with the best of that fixed portfolio under each scenario; not the global optimum or Tommy's own predictive performance. An infeasible plan falls back to keep with zero incremental benefit, a modeling assumption. Monitoring multiplier applies to monitoring terms where the engine implements it; not necessarily all lifecycle cost. Morris and Jansen Sobol use five independent uniform exploratory multipliers. The response is the locked plan's incremental decision NPV. If keep wins, response is constant and Sobol indices are undefined; choose another candidate explicitly for diagnostic sensitivity. Negative/out-of-range finite Sobol estimates are not clipped. CI runs only tiny pilots; not reliable sensitivity estimates, not the MEGA.
+
+Commands:
+    node scripts/tommy-scientific-lab.mjs mode=audit out=audit.json
+    node scripts/tommy-scientific-lab.mjs mode=stress days=30 repeats=2 out=stress.json
+    node scripts/tommy-scientific-lab.mjs mode=morris days=30 repeats=2 trajectories=12 out=morris.json
+    node scripts/tommy-scientific-lab.mjs mode=sobol days=30 repeats=2 n=256 out=sobol.json
+    node scripts/tommy-evidence-inventory.mjs parameter-inventory.json
+
+Use candidate=<candidate ID from stress report> to lock a plan; longer horizon and more repetitions are explicit user-run experiments. No 1K/3K/10K workflow auto-starts. Numerical reference defaults are listed by equipment with provenance; historical source anchors retained separately, not conflated with calibrated priors. Collect independent LATAM measurements before assigning field-validation grades.

@@ -2,7 +2,7 @@
 import {FACTORS,evaluate} from './outcomes.js';
 export function rng(seed=55027){let x=seed>>>0;return ()=>{x=(Math.imul(1664525,x)+1013904223)>>>0;return x/4294967296;};}
 const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
-const variance=a=>mean(a.map(x=>(x-mean(a))**2));
+const variance=a=>{const m=mean(a);return mean(a.map(x=>(x-m)**2));};
 function shuffled(n,r){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 export function morris(fn,k,{trajectories=12,levels=4,seed=55027}={}){
  if(!Number.isInteger(k)||k<1||!Number.isInteger(trajectories)||trajectories<2||!Number.isInteger(levels)||levels<4||levels%2)throw Error('Invalid Morris controls');
@@ -28,7 +28,10 @@ export function sobol(fn,k,{n=256,seed=55028}={}){
  return {method:'Jansen Sobol',n,evaluations,variance:v,indices,independentUniformInputs:true,warning:'Monte Carlo estimates may exceed [0,1]; do not clip. Check convergence at larger N. Zero response variance is undefined.'};
 }
 export function simulationSensitivity(d,opts,controls){
- const locked=evaluate(d,{},opts).best.candidate;
+ const reference=evaluate(d,{},opts);
+ const selected=controls.candidate?reference.ranking.find(p=>p.candidate===controls.candidate||p.labels.some(l=>l===controls.candidate||l.startsWith(controls.candidate+':'))):reference.best;
+ if(!selected)throw Error('Unknown fixed candidate; inspect stress report for candidate IDs');
+ const locked=selected.candidate;
  const cache=new Map(),ledger=[];
  const fn=x=>{
   const key=JSON.stringify(x);
@@ -40,5 +43,5 @@ export function simulationSensitivity(d,opts,controls){
   return cache.get(key);
  };
  const result=controls.method==='morris'?morris(fn,FACTORS.length,controls):sobol(fn,FACTORS.length,controls);
- return {response:'incremental decision NPV of reference-selected plan, failed plan falls back to keep',lockedCandidate:locked,factors:FACTORS,options:opts,result,ledger,uniqueSimulatedPoints:cache.size,scope:'conditional on selected synthetic firm, fixed candidate portfolio and common random numbers; independent uniform exploratory ranges, NOT industrial distributions'};
+ return {response:'incremental decision NPV of locked plan, failed plan falls back to keep',lockedCandidate:locked,lockedLabels:selected.labels,referenceSelected:reference.best.candidate,factors:FACTORS,options:opts,result,ledger,uniqueSimulatedPoints:cache.size,scope:'conditional on selected synthetic firm, fixed candidate portfolio and common random numbers; independent uniform exploratory ranges, NOT industrial distributions'};
 }
