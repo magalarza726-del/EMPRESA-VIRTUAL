@@ -64,11 +64,11 @@ function run(d,p,s,seed,days){
  near(r.annual.reduce((a,y)=>a+y.cashFlowNpv,0),r.cashFlowNpv,'annual cash NPV',.001);
  return r;
 }
-export function evaluate(d,s,{days=3650,repeats=4}={}){
+export function evaluate(d,s,{days=3650,repeats=4,seedRoot=SEED}={}){
  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(repeats)||repeats<1||repeats>32)throw Error('Invalid controls');
  const rows=[];
  for(let rep=0;rep<repeats;rep++){
-  const seed=derive(SEED,'robust-events',d.c.split,d.c.index,rep);
+  const seed=derive(seedRoot,'robust-events',d.c.split,d.c.index,rep);
   let control;
   for(const p of d.plans){
    try{
