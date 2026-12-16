@@ -1,0 +1,72 @@
+name: Tommy V5.15 recover original frozen evaluation
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-v515-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-v515-recovery
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '2'
+  OMP_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: python tommy/test_reviewer_manifest.py
+      - name: Recover exact original cohorts and frozen models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49708454503/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for split in train validation test; do
+            n=13; if [[ "$split" == train ]]; then n=27; fi
+            for i in $(seq 0 "$n"); do get "v515-$split-$i" "package/data/$split/$i"; done
+          done
+          for i in $(seq 0 6); do get "v515-domain-$i" "package/data/domain/$i"; done
+          get v515-frozen package/frozen
+          get v515-domain-summary package/domain
+          mkdir -p models/tommy-base package/reference package/evaluation
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > package/reference/official-base.zip
+          unzip -q package/reference/official-base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          cp data/v515-evidence-register.json package/reference/
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/fd2eaf8b0c2c1227e38f59e7d49148f51b8d12ff" -o package/original-source.zip
+          git archive --format=zip -o package/recovery-source.zip "$GITHUB_SHA"
+      - run: python tommy/recover_v515.py --root package/data --models models --frozen package/frozen --out package/evaluation/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-recovered-evaluation
+          path: package/evaluation/report.json
+          retention-days: 90
+          if-no-files-found: error
+      - run: |
+          python tommy/reproduce.py create --root package --commit "$GITHUB_SHA"
+          python tommy/reproduce.py verify --root package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-recovered-reproducibility
+          path: package/
+          retention-days: 90
+          if-no-files-found: error

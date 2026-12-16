@@ -141,7 +141,7 @@ def freeze(train,val,out,expected_train=None,expected_val=None,pilot=False):
     (p/"learning-curves.json").write_text(json.dumps(curve(ga,gb),indent=2,allow_nan=False))
     winner=min(METHODS,key=lambda n:(specs[n]["validationScore"],n))
     files={x.name:sha(x) for x in p.iterdir() if x.is_file()}
-    manifest={"version":"5.15","schema":SCHEMA,"status":"frozen before test","pilot":pilot,"seed":DEV,"finalSeed":FINAL,"commit":a[0]["commit"],"train":[r["company"] for r in a],"validation":[r["company"] for r in b],"dataDigests":{r["company"]:digest(r) for r in a+b},"policies":specs,"validation":validation,"primaryModel":winner,"files":files,"industrialCalibration":False,"scenarioWeights":"equal experimental, not probabilities"}
+    manifest={"version":"5.15","schema":SCHEMA,"status":"frozen before test","pilot":pilot,"seed":DEV,"finalSeed":FINAL,"commit":a[0]["commit"],"train":[r["company"] for r in a],"validation":[r["company"] for r in b],"dataDigests":{r["company"]:digest(r) for r in a+b},"policies":specs,"validationMetrics":validation,"primaryModel":winner,"files":files,"industrialCalibration":False,"scenarioWeights":"equal experimental, not probabilities"}
     (p/"freeze.json").write_text(json.dumps(manifest,indent=2,allow_nan=False));print("TOMMY_REVIEWER_FROZEN",winner,len(a),len(b))
 def technology_summary(rs,groups,chosen,base_predictions):
     records=defaultdict(lambda:defaultdict(float))
@@ -163,13 +163,27 @@ def technology_summary(rs,groups,chosen,base_predictions):
                 if pred is not None:
                     z["baseReferencePredictionCount"]+=1;z["baseReferenceErrorUSD"]+=pred-ref["delta"];z["baseReferenceAbsErrorUSD"]+=abs(pred-ref["delta"])
     return {k:dict(v) for k,v in records.items()}
+def frozen_cohorts(f):
+    """Recover the original V5.15 duplicate-key manifest without rewriting it."""
+    import re
+    train=f["train"];val=f["validation"];dig=f["dataDigests"]
+    require(isinstance(train,list) and len(train)==len(set(train)),"Invalid training cohort")
+    if isinstance(val,dict):
+        # Only the exact known archived run had this schema defect.
+        require(f["commit"]=="fd2eaf8b0c2c1227e38f59e7d49148f51b8d12ff" and set(val)==set(METHODS),"Unknown legacy manifest")
+        val=sorted(k for k in dig if re.fullmatch(r"V34-515026-validation-\d+",k))
+        require(set(train)=={f"V34-515026-train-{i}" for i in range(28)} and set(val)=={f"V34-515026-validation-{i}" for i in range(14)},"Incorrect archived cohort")
+    require(isinstance(val,list) and len(val)==len(set(val)) and not set(train)&set(val),"Invalid validation cohort")
+    require(set(dig)==set(train+val) and all(isinstance(h,str) and len(h)==64 for h in dig.values()),"Incomplete cohort digests")
+    return train,val
 def confirm(test,models,frozen,out,final=False,expected=None):
     rs=read(test,"test",FINAL if final else DEV,expected=expected)
     p=Path(frozen);f=json.loads((p/"freeze.json").read_text())
     require(f["version"]=="5.15" and f["schema"]==SCHEMA and f["status"]=="frozen before test" and not f["pilot"],"Wrong frozen release")
     require(f["commit"]==rs[0]["commit"],"Different code commit")
-    require(not set(f["train"]+f["validation"])&{r["company"] for r in rs},"Test leakage")
-    if final:require(expected is not None and expected>=200 and len(f["train"])>=100 and len(f["validation"])>=20,"Final gate requires 100 train, 20 validation and 200 fresh test firms")
+    train_ids,val_ids=frozen_cohorts(f)
+    require(not set(train_ids+val_ids)&{r["company"] for r in rs},"Test leakage")
+    if final:require(expected is not None and expected>=200 and len(train_ids)>=100 and len(val_ids)>=20,"Final gate requires 100 train, 20 validation and 200 fresh test firms")
     for n,h in f["files"].items():require(sha(p/n)==h,"Checksum mismatch")
     bundles={n:joblib.load(p/(n+".joblib")) for n in METHODS};reg=Registry(models)
     groups=list(map(group,rs));details=defaultdict(list);all_choices=[];all_base=[];times=defaultdict(float)
@@ -189,7 +203,7 @@ def confirm(test,models,frozen,out,final=False,expected=None):
     comparisons={n:{key:paired(details[primary],ds,key) for key in ("regret","utility","meanDelta","downside")} for n,ds in details.items() if n!=primary}
     # Predeclared research gate; not proof of industrial validity or permission to publish.
     gate={"positiveMeanDelta":summary[primary]["meanDelta"]>0,"serviceViolationAtMostTenPercent":summary[primary]["serviceViolationRate"]<=.10,"infeasibilityAtMostTwoPercent":summary[primary]["infeasibleRate"]<=.02,"notDegenerate":summary[primary]["keepRate"]<.95,"betterThanBaseRegretCI":comparisons["base"]["regret"]["ci95"][1]<0,"betterThanConventionalNPVCI":comparisons["finite_npv_optimizer"]["regret"]["ci95"][1]<0}
-    result={"version":"5.15","seed":FINAL if final else DEV,"confirmatorySynthetic":final,"industrialCalibration":False,"noRetuning":True,"primaryModel":primary,"freezeSHA256":sha(p/"freeze.json"),"baseConfigSHA256":digest(reg.load("base").config),"summary":summary,"strata":strata,"pairedPrimaryMinusComparator":comparisons,"researchGate":gate,"passed":all(gate.values()),"technologyAudit":technology_summary(rs,groups,all_choices,all_base),"seconds":dict(times),"individual":details,"dataDigests":{r["company"]:digest(r) for r in rs},"scope":"Common finite portfolio, synthetic scenario weights; paired exploratory intervals not multiplicity-adjusted, primary preregistered comparisons Base and conventional optimizer; no production promotion."}
+    result={"version":"5.15","seed":FINAL if final else DEV,"confirmatorySynthetic":final,"industrialCalibration":False,"noRetuning":True,"primaryModel":primary,"freezeSHA256":sha(p/"freeze.json"),"recoveredLegacyValidationIDs":isinstance(f["validation"],dict),"trainingFirms":len(train_ids),"validationFirms":len(val_ids),"baseConfigSHA256":digest(reg.load("base").config),"summary":summary,"strata":strata,"pairedPrimaryMinusComparator":comparisons,"researchGate":gate,"passed":all(gate.values()),"technologyAudit":technology_summary(rs,groups,all_choices,all_base),"seconds":dict(times),"individual":details,"dataDigests":{r["company"]:digest(r) for r in rs},"scope":"Common finite portfolio, synthetic scenario weights; paired exploratory intervals not multiplicity-adjusted, primary preregistered comparisons Base and conventional optimizer; no production promotion."}
     with Path(out).open("x") as h:json.dump(result,h,indent=2,allow_nan=False)
     print("TOMMY_REVIEWER_TEST_OK",primary,gate)
 def main():
