@@ -64,13 +64,14 @@ function run(d,p,s,seed,days){
  near(r.annual.reduce((a,y)=>a+y.cashFlowNpv,0),r.cashFlowNpv,'annual cash NPV',.001);
  return r;
 }
-export function evaluate(d,s,{days=3650,repeats=4,seedRoot=SEED}={}){
+export function evaluate(d,s,{days=3650,repeats=4,seedRoot=SEED,onEpisode=null}={}){
  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(repeats)||repeats<1||repeats>32)throw Error('Invalid controls');
  const rows=[];
  for(let rep=0;rep<repeats;rep++){
   const seed=derive(seedRoot,'robust-events',d.c.split,d.c.index,rep);
   let control;
   for(const p of d.plans){
+   const t=performance.now();
    try{
     const r=run(d,p,s,seed,days);
     if(p.kind==='keep')control=r;
@@ -80,7 +81,7 @@ export function evaluate(d,s,{days=3650,repeats=4,seedRoot=SEED}={}){
    }catch(e){
     if(p.kind==='keep'||!/^Infeasible transition|^Unavailable equipment/.test(e.message))throw e;
     rows.push({candidate:p.id,rep,seed,feasible:false,reason:e.message,delta:0,serviceDelta:0,iriDelta:0});
-   }
+   }finally{if(onEpisode)onEpisode(p.id,(performance.now()-t)/1000);}
   }
  }
  return {name:s.name,scenario:s,days,repeats,rows};
