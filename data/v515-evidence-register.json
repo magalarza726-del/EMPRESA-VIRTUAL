@@ -1,0 +1,63 @@
+{
+  "version": "5.15",
+  "status": "source-checked anchors, not field calibration",
+  "retrieved": "2026-12-15",
+  "sources": [
+    {
+      "id": "ZEBRA-RFD40-LATAM",
+      "grade": "C",
+      "url": "https://www.zebra.com/la/es/products/spec-sheets/rfid/rfid-handhelds/rfd40-premium-series.html",
+      "reference": "rfid_hand",
+      "field": "nominalReadsPerSec",
+      "value": 1300,
+      "unit": "tag reads/s",
+      "qualifier": "advertised >1300; not unique items counted per second",
+      "transferable": false
+    },
+    {
+      "id": "ZEBRA-RFD40-RANGE",
+      "grade": "C",
+      "url": "https://www.zebra.com/la/es/products/spec-sheets/rfid/rfid-handhelds/rfd40-premium-series.html",
+      "reference": "rfid_hand",
+      "field": "rangeM",
+      "value": 12,
+      "unit": "m nominal",
+      "qualifier": "specified nominal range, not effective range in warehouse",
+      "transferable": false
+    },
+    {
+      "id": "GS1-RFID-RANGE",
+      "grade": "D",
+      "url": "https://support.gs1.org/support/solutions/articles/43000734166-what-is-the-read-range-for-a-typical-rfid-tag-",
+      "reference": "rfid",
+      "field": "rangeM",
+      "value": null,
+      "unit": "m",
+      "qualifier": "range depends on reader power, frequency and interference",
+      "transferable": false
+    },
+    {
+      "id": "BERTOLINI-2015",
+      "grade": "B",
+      "url": "https://journals.sagepub.com/doi/pdf/10.3233/RFT-150069",
+      "reference": "rfid_hand",
+      "field": "count accuracy / elapsed time",
+      "value": null,
+      "unit": null,
+      "qualifier": "apparel field comparison of RFID and barcode; exact numeric mapping requires full protocol review",
+      "transferable": false
+    },
+    {
+      "id": "RFID-FIELD-POMS",
+      "grade": "B",
+      "url": "https://journals.sagepub.com/doi/10.1111/poms.12010",
+      "reference": "rfid",
+      "field": "inventory record inaccuracy",
+      "value": null,
+      "unit": null,
+      "qualifier": "retail field experiment; not universal process parameter",
+      "transferable": false
+    }
+  ],
+  "policy": "No automatic change to priors. Each parameter requires approved field mapping, scope, units, uncertainty, and independent validation. No numerical industrial calibration or LATAM commercial cost validation established."
+}
