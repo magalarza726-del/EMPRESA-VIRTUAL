@@ -16,6 +16,8 @@ export function controls(index){
  const raw=makeCase({seed:ROOT,split:'validation',index,mode:'fixed'});
  const {c}=repartition(raw,3,{extended:true});
  // Only use cases with a common compatible RFID/barcode/physical-count site.
+ // Controlled offer arm: make core offers accessible in every matched firm. This removes market availability as a confound, not hardware downtime or financial feasibility.
+ c.catalogue=c.catalogue.map(e=>['manual','barcode','rfid_hand'].includes(e.referenceId)?validateEquipment({...e,available:true,erpCompatible:true}):e);
  const offers=availableEquipment(c.catalogue,c.profile.region);
  const refs=['manual','barcode','rfid_hand','rfid_gate','rfid_shelf','drone_rfid'];
  const equip=Object.fromEntries(refs.map(ref=>[ref,offers.find(e=>e.referenceId===ref)]));

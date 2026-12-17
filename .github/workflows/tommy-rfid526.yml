@@ -1,0 +1,83 @@
+name: Tommy V5.26 RFID versus manual mechanism experiment
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-rfid526.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-rfid526
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/tommy-v524.test.mjs tests/tommy-rfid526.test.mjs
+      - run: V526_PILOT=1 node scripts/tommy-rfid526.mjs 0 1 pilot.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v526-pilot
+          path: pilot.json
+          if-no-files-found: error
+  experiments:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        index: [0,1,2,3,4,6,7,8]
+        volume: [1,4,16]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-rfid526.mjs ${{ matrix.index }} ${{ matrix.volume }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v526-${{ matrix.index }}-${{ matrix.volume }}
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
+  consolidate:
+    needs: experiments
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve complete experiment artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in 0 1 2 3 4 6 7 8; do
+            for v in 1 4 16; do
+              id=$(awk -F '\t' -v n="v526-$i-$v" '$1==n {print $2}' artifacts.tsv)
+              [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $i $v"; exit 1; }
+              mkdir -p "data/$i-$v"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+              unzip -q temp.zip -d "data/$i-$v"
+              rm temp.zip
+            done
+          done
+      - run: python tommy/rfid526_summary.py --root data --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v526-rfid-mechanism-report
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
