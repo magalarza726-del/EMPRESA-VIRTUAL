@@ -19,14 +19,16 @@ from hybrid import score,choose,require,write
 from calibrated_hybrid import race
 from scientific import digest
 ROOTS=(525026,525126,525226,525326,525426)
+PILOT_ROOTS=(526026,526126,526226,526326,526426)
 COUNTS={"train":600,"validation":200,"test":200}
 MODEL_SEEDS=(525031,525032,525033)
 BUDGETS=(2,4,8,16,32)
 SCENARIOS=("reference","demand_up","joint")
 GRID={**net.GRID,"gradient_boosting":[{"max_iter":n,"max_leaf_nodes":l,"l2_regularization":a,"early_stopping":False} for n,l,a in ((60,15,1),(80,15,3),(100,15,3),(80,31,3),(80,15,.1),(80,15,10))]}
 M5_SHA="f368e66ed1dbecb48b2cc8fc589bf68b3deddbbb36bf5c88b4d6d0a09b9b6724"
-def check(r,split,phase,source=None):
-    i=r["index"];seed=ROOTS[i%5]
+def check(r,split,phase,source=None,pilot=False):
+    i=r["index"];seed=(PILOT_ROOTS if pilot else ROOTS)[i%5]
+    require(r.get("pilot") is pilot,"Pilot/production cohort mismatch")
     require(r["version"]=="5.25" and r["kind"]=="mega" and r["phase"]==phase and r["split"]==split and 0<=i<COUNTS[split] and r["seed"]==seed and r["company"]==f"V34-{seed}-{split}-{i}","Wrong MEGA cohort")
     require(r["legacy"]==(i//5%5==0) and r["useM5"]==(i%4==0) and r["salesProfileSHA256"]==(M5_SHA if r["useM5"] else None),"Wrong design strata")
     require(r["root"]==seed+(3000 if phase=="forecast" else 4000) and r["repeats"]==(2 if phase=="forecast" else 4) and tuple(r["scenarios"])==SCENARIOS,"Wrong scenario/seed protocol")
@@ -71,7 +73,7 @@ def compact(root,split,source,pilot=False):
     require(len(files)==expected,"Missing reports "+split)
     a=[];indices=[]
     for path in files:
-        r=json.loads(path.read_text());check(r,split,"forecast",source);indices.append(r["index"])
+        r=json.loads(path.read_text());check(r,split,"forecast",source,pilot);indices.append(r["index"])
         g=net.group(r);st,s=e_inputs(r["request"]);require([q["id"] for q in g]==[q["candidate"] for q in st],"Structural alignment")
         a.append({"index":r["index"],"company":r["company"],"g":g,"st":st,"scale":s,"sha":sha(path)})
     require(sorted(indices)==list(range(expected)),"Missing/duplicate indices")
@@ -144,7 +146,7 @@ class Tournament:
             orders[n],pure[n],_=ranking(req,m,p)
         return orders,pure
     def lock(self,path,out):
-        r=json.loads(Path(path).read_text());ids=check(r,"test","forecast",self.f["commit"])
+        r=json.loads(Path(path).read_text());ids=check(r,"test","forecast",self.f["commit"],self.f["pilot"])
         require(r["company"] not in set(self.f["train"]+self.f["validation"]),"Test company leakage")
         req=r["request"];g=net.group(r);sc=score(as_scenarios(r),ids);keep="keep";choices={};costs={};traces={}
         orders={};pure={};times={}
@@ -180,13 +182,13 @@ class Tournament:
                 choices[key]=c;costs[key]=cost;traces[key]={"first":trace["first"],"finalists":trace["finalists"]}
         require(set(choices)==set(costs) and set(choices.values())<=set(ids),"Invalid choices")
         temporal=r["temporal"];require(temporal and all(len(s)==r["years"] and set(s)<=set(ids) for s in temporal["picks"].values()),"Invalid temporal plans")
-        l={"version":"5.25","company":r["company"],"index":r["index"],"sourceCommit":r["commit"],"forecastSHA256":sha(path),"freezeSHA256":self.freeze_sha,"choices":choices,"costs":costs,"modelSeedChoices":seed_choices,"raceTraces":traces,"temporal":temporal["picks"],"paybackLimit":temporal["limit"],"temporalAdditionalEpisodes":temporal["additionalEpisodes"],"primary":self.f["primary"]+"8"}
+        l={"version":"5.25","pilot":self.f["pilot"],"company":r["company"],"index":r["index"],"sourceCommit":r["commit"],"forecastSHA256":sha(path),"freezeSHA256":self.freeze_sha,"choices":choices,"costs":costs,"modelSeedChoices":seed_choices,"raceTraces":traces,"temporal":temporal["picks"],"paybackLimit":temporal["limit"],"temporalAdditionalEpisodes":temporal["additionalEpisodes"],"primary":self.f["primary"]+"8"}
         l["lockDigest"]=digest(l);write(out,l);Path(str(out)+".sha256").write_text(sha(out)+"\n")
 def assess(forecast,lock,evaluation,out):
     p=Path(lock);l=json.loads(p.read_text());d=l.pop("lockDigest")
     require(digest(l)==d and sha(p)==Path(str(p)+".sha256").read_text().strip(),"Decision lock checksum mismatch")
     f=json.loads(Path(forecast).read_text());r=json.loads(Path(evaluation).read_text())
-    ids=check(f,"test","forecast",l["sourceCommit"]);require(check(r,"test","evaluation",l["sourceCommit"])==ids,"Different portfolios")
+    ids=check(f,"test","forecast",l["sourceCommit"],l["pilot"]);require(check(r,"test","evaluation",l["sourceCommit"],l["pilot"])==ids,"Different portfolios")
     require(l["forecastSHA256"]==sha(forecast) and r["lockDigest"]==d and f["company"]==r["company"]==l["company"],"Wrong forecast/evaluation lock")
     require(not {x["seed"] for q in f["rows"] for x in q["rows"]}&{x["seed"] for q in r["rows"] for x in q["rows"]},"Forecast/test seed overlap")
     actual={q["candidate"]:q["metrics"] for q in r["rows"]};scale=net.scale(f["request"]);oracle=max(q["utility"] for q in actual.values() if q["eligible"])
@@ -199,11 +201,12 @@ def assess(forecast,lock,evaluation,out):
     for n,s in l["temporal"].items():
         x=r["temporal"][n];require(s==x["schedule"],"Temporal decision mismatch")
         t[n]={**x["metrics"],"schedule":s,"utilityNormalized":x["metrics"]["utility"]/scale,"annual":[{"scenario":z["scenario"],"rep":z["rep"],"feasible":z["feasible"],"payback":z["payback"],"annualDeltaCashFlow":z.get("annualDeltaCashFlow"),"annual":z.get("annual")} for z in x["rows"]]}
-    report={k:f[k] for k in ("version","company","index","seed","sites","requestedSites","years","business","workforce","market","legacy","useM5","state","sku","band","commit")}
+    report={k:f[k] for k in ("version","pilot","company","index","seed","sites","requestedSites","years","business","workforce","market","legacy","useM5","state","sku","band","commit")}
     report.update(result=result,temporal=t,primary=l["primary"],freezeSHA256=l["freezeSHA256"],candidateCount=len(ids),forecastEpisodes=f["forecastEpisodes"],evaluationEpisodes=r["evaluationEpisodes"],temporalAdditionalEpisodes=l["temporalAdditionalEpisodes"],evaluationHalves=halves,modelSeedChoices=l["modelSeedChoices"],lockDigest=d)
     write(out,report)
 def summarize(root,out):
     rs=[json.loads(p.read_text()) for p in Path(root).glob("**/result.json")]
+    require(all(r.get("pilot") is False for r in rs),"Pilot results cannot be consolidated")
     require(sorted(r["index"] for r in rs)==list(range(200)) and len({r["company"] for r in rs})==200,"Incomplete 200 test cases")
     require(len({r["commit"] for r in rs})==len({r["freezeSHA256"] for r in rs})==len({r["primary"] for r in rs})==1,"Mixed experiment")
     rs.sort(key=lambda r:r["index"]);primary=rs[0]["primary"]

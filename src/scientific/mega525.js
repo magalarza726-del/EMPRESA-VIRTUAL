@@ -8,14 +8,14 @@ import {compatible,passage} from '../v33/physics.js';
 import {publicCase} from '../v403/design.js';
 import {networkCase,runSchedule,trials,metrics,request} from './temporal.js';
 import {SCENARIOS,ARMS} from './robust.js';
-export const COUNTS={train:600,validation:200,test:200},ROOTS=[525026,525126,525226,525326,525426],BUDGETS=[2,4,8,16,32],LIMIT=32;
+export const COUNTS={train:600,validation:200,test:200},ROOTS=[525026,525126,525226,525326,525426],PILOT_ROOTS=[526026,526126,526226,526326,526426],BUDGETS=[2,4,8,16,32],LIMIT=32;
 export const SC=SCENARIOS.filter(s=>['reference','demand_up','joint'].includes(s.name));
 const sum=a=>a.reduce((s,x)=>s+x,0);
 const assert=(x,m)=>{if(!x)throw Error(m);};
 export function design(split,index,calibration){
  assert(Object.hasOwn(COUNTS,split)&&Number.isInteger(index)&&index>=0&&index<COUNTS[split],'Invalid MEGA cohort');
  assert(calibration?.sha256==='f368e66ed1dbecb48b2cc8fc589bf68b3deddbbb36bf5c88b4d6d0a09b9b6724'&&calibration?.source==='m5'&&calibration.splits?.[split]?.profiles?.length,'Missing verified M5 profile bank');
- const seed=ROOTS[index%ROOTS.length],r=random(derive(seed,'mega525-design',split,index)),pick=a=>a[Math.floor(r()*a.length)];
+ const pilot=process.env.MEGA525_PILOT==='1',seed=(pilot?PILOT_ROOTS:ROOTS)[index%ROOTS.length],r=random(derive(seed,'mega525-design',split,index)),pick=a=>a[Math.floor(r()*a.length)];
  const useM5=index%4===0,cal=useM5?calibration:null,market=pick(['fixed','random','evidence-informed']);
  const legacy=Math.floor(index/5)%5===0;
  const raw=makeCase({seed,split,index,mode:market,calibration:cal});
@@ -24,7 +24,7 @@ export function design(split,index,calibration){
  const business=legacy?'legacy':pick(['retail','ecommerce','wholesale']),workforce=pick(ARMS);
  const {c,controls}=legacy?{c:raw,controls:{scope:'original three-site topology, incumbent retained'}}:networkCase({seed,split,index,sites,business,market,calibration:cal});
  const library=portfolio(c);
- return {c,library,seed,split,index,years,sites,requestedSites,business,workforce,market,legacy,useM5,controls,salesProfileSHA256:useM5?calibration.sha256:null};
+ return {c,library,seed,split,index,years,sites,requestedSites,business,workforce,market,legacy,useM5,controls,pilot,salesProfileSHA256:useM5?calibration.sha256:null};
 }
 export function portfolio(c){
  const p=c.profile,market=availableEquipment(c.catalogue,p.region),out=[{id:'keep',ref:'keep',changes:[]}],seen=new Set();
@@ -75,7 +75,7 @@ function historicalRequest(d,req){
  });
  return {version:'4.0.3',features:req.features,candidates:cs,excluded:[]};
 }
-function meta(d){return {version:'5.25',kind:'mega',seed:d.seed,split:d.split,index:d.index,company:d.c.companyId,sites:d.sites,requestedSites:d.requestedSites,years:d.years,business:d.business,workforce:d.workforce,market:d.market,legacy:d.legacy,useM5:d.useM5,salesProfileSHA256:d.salesProfileSHA256,state:d.c.state,band:d.c.band,sku:d.c.profile.skuDistinct,controls:d.controls,commit:process.env.GITHUB_SHA??null,industrialCalibration:false};}
+function meta(d){return {version:'5.25',kind:'mega',pilot:d.pilot,seed:d.seed,split:d.split,index:d.index,company:d.c.companyId,sites:d.sites,requestedSites:d.requestedSites,years:d.years,business:d.business,workforce:d.workforce,market:d.market,legacy:d.legacy,useM5:d.useM5,salesProfileSHA256:d.salesProfileSHA256,state:d.c.state,band:d.c.band,sku:d.c.profile.skuDistinct,controls:d.controls,commit:process.env.GITHUB_SHA??null,industrialCalibration:false};}
 function temporalSearch(d,opts,base,staticRows){
  const limit=Math.min(3,d.years),cache=new Map(),trace=[];
  for(const r of staticRows){const s=staticSchedule(d,r.candidate);cache.set(s.join('|'),{schedule:s,...r.metrics});}

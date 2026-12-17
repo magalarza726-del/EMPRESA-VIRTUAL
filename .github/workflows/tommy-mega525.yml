@@ -9,7 +9,7 @@ permissions:
   actions: read
 concurrency:
   group: tommy-mega525-1000
-  cancel-in-progress: false
+  cancel-in-progress: true # supersede only prior MEGA525 revision; other workflows unaffected
 env:
   OMP_NUM_THREADS: '2'
   OPENBLAS_NUM_THREADS: '2'
@@ -60,6 +60,8 @@ jobs:
           mkdir -p preflight
           node scripts/tommy-v524-network.mjs test 13 preflight/recovered-v524-case13.json
       - name: End-to-end bounded freeze, historical and variable-domain comparisons
+        env:
+          MEGA525_PILOT: '1'
         run: |
           set -euo pipefail
           for split in train validation; do
