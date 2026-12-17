@@ -1,0 +1,77 @@
+{
+  "version": "5.17",
+  "notes": "Verified publication/abstract or dataset record. Structural adaptations not exact reproductions. No imported field effect as a universal parameter.",
+  "sources": [
+    {
+      "id": "kok-shang-2007",
+      "doi": "10.1287/msom.1060.0136",
+      "use": "inspection/replenishment and value of accurate information"
+    },
+    {
+      "id": "kok-shang-2014",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0377221714000915",
+      "use": "cycle counting and diminishing marginal benefit, motivates renewal surrogate"
+    },
+    {
+      "id": "nist-135-2025",
+      "url": "https://www.wbdg.org/nist/criteria/nist-handbook-135?from_agency=nist&from_library=criteria",
+      "use": "discounted life-cycle costs, replacements and residuals"
+    },
+    {
+      "id": "topsis",
+      "url": "https://search.r-project.org/CRAN/refmans/MCDA/html/TOPSIS.html",
+      "use": "vector normalization and ideal distance; validation weights not expert elicitation"
+    },
+    {
+      "id": "kim-nelson",
+      "url": "https://users.iems.northwestern.edu/~nelsonb/RSMasterclass.html",
+      "use": "paired ranking and selection principles; two-stage fixed budget adaptation not KN guarantee"
+    },
+    {
+      "id": "jamieson-talwalkar",
+      "url": "https://proceedings.mlr.press/v51/jamieson16.html",
+      "use": "resource allocation/elimination inspiration; not exact algorithm"
+    },
+    {
+      "id": "amaran",
+      "doi": "10.1007/s10479-015-2019-x",
+      "use": "simulation optimization review"
+    },
+    {
+      "id": "dehoratius-raman",
+      "doi": "10.1287/mnsc.1070.0789",
+      "observed": {
+        "recordsApprox": 370000,
+        "stores": 37,
+        "recordsInaccurateFraction": 0.65
+      },
+      "use": "field prevalence, not daily error probability"
+    },
+    {
+      "id": "rfid-field",
+      "doi": "10.1111/poms.12010",
+      "observed": {
+        "relativeIriReductionApprox": 0.26,
+        "stores": 13,
+        "weeks": 23
+      },
+      "use": "context-specific case-level visibility outcome; no global read-probability mapping"
+    },
+    {
+      "id": "bloomingdales",
+      "url": "https://news.uark.edu/articles/14256/new-study-shows-rfid-significantly-improves-item-level-inventory-accuracy",
+      "observed": {
+        "rfidItemsPerHour": 4767,
+        "barcodeItemsPerHour": 209
+      },
+      "use": "process throughput reference, not raw/effective reader rate input"
+    },
+    {
+      "id": "m5",
+      "doi": "10.1016/j.ijforecast.2021.11.013",
+      "data": "https://zenodo.org/records/10203108",
+      "md5": "26a366a25beb57b0a8f4c7b148758f94",
+      "use": "actual daily sales proxies, store-isolated test profiles; not actual demand or inventory audit data"
+    }
+  ]
+}
