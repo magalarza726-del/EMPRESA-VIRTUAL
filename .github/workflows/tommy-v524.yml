@@ -1,0 +1,296 @@
+name: Tommy V5.24 cumulative scientific audit and temporal planning
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-v524.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-v524
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: |
+          python -m compileall -q tommy
+          node --test tests/v402.test.mjs tests/v403.test.mjs tests/tommy-scientific.test.mjs tests/tommy-reviewer.test.mjs tests/tommy-robust.test.mjs tests/tommy-v524.test.mjs
+          python tommy/test_calibrated.py
+          python tommy/test_calibrated_hybrid.py
+          python tommy/test_network524.py
+      - name: Bounded integrated pilot and evidence audit
+        run: |
+          mkdir -p preflight
+          node scripts/tommy-v524-evidence.mjs preflight/provenance.json
+          V524_PILOT=1 node scripts/tommy-v524-network.mjs train 0 preflight/network.json
+          V524_PILOT=1 node scripts/tommy-v524-temporal.mjs 0 preflight/temporal.json
+          python - <<'PY'
+          import sys,json
+          sys.path.insert(0,'tommy')
+          from network524 import group,economic_inputs
+          r=json.load(open('preflight/network.json'));g=group(r);req,s=economic_inputs(r['request'])
+          assert len(g)==len(s) and s[0]['x']==[0.]*6
+          print('V524_INTEGRATED_FEATURES_OK',len(g),len(g[0]['x']))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-preflight
+          path: preflight/
+          retention-days: 90
+          if-no-files-found: error
+  train_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-network.mjs train ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-train-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  validation_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-network.mjs validation ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-validation-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  freeze_network:
+    needs: [train_cases,validation_cases]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve exact named artifacts with paginated REST listing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 23); do get "v524-train-$i" "data/train/$i"; done
+          for i in $(seq 0 11); do get "v524-validation-$i" "data/validation/$i"; done
+      - run: python tommy/network524.py fit --train data/train --validation data/validation --out frozen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-network-freeze
+          path: frozen/
+          retention-days: 90
+          if-no-files-found: error
+  test_cases:
+    needs: freeze_network
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-network.mjs test ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-test-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  confirm_network:
+    needs: [freeze_network,test_cases]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve exact named artifacts with paginated REST listing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v524-network-freeze frozen
+          for i in $(seq 0 17); do get "v524-test-$i" "data/test/$i"; done
+      - run: python tommy/network524.py confirm --test data/test --frozen frozen --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-network-report
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  temporal_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-temporal.mjs ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-temporal-${{ matrix.index }}
+          path: |
+            report.json
+            report.json.lock.json
+          retention-days: 90
+          if-no-files-found: error
+  morris_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        index: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-sensitivity.mjs morris ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-morris-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  sobol_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        index: [0,1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-v524-sensitivity.mjs sobol ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-sobol-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  consolidate:
+    needs: [temporal_cases,morris_cases,sobol_cases]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve exact named artifacts with paginated REST listing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 5); do get "v524-temporal-$i" "data/temporal/$i"; done
+          for i in $(seq 0 3); do get "v524-morris-$i" "data/morris/$i"; done
+          for i in $(seq 0 1); do get "v524-sobol-$i" "data/sobol/$i"; done
+      - run: python tommy/v524_summary.py --root data --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-temporal-sensitivity-report
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
