@@ -1,7 +1,7 @@
 import {clamp,tagKind,isFixed,physicsKey} from '../v33/catalogue.js';
 import {compatible,selectedProducts,eventEffect,locationEffect,passage,unitsPerRead} from '../v33/physics.js';
 import {tagRequirements,renew} from '../v35/transition.js';
-import {task,extraTask,beginScan,nextScan,observation,shouldRepeat,initialObservation,verification} from './read-model.js';
+import {task,extraTask,beginScan,nextScan,observation,shouldRepeat,initialObservation,verification,observableRead,reconciliationDecision,physicalVerificationMinutes} from './read-model.js';
 export function active(env,w){return w.devices.filter(d=>d.activeFrom<=env.day&&d.workingToday!==false);}
 export function covered(env,w,t,p){
  if(!isFixed(t))return env.shock(w.id,p.skuIndex,'mobileCoverage:'+t.family+'|'+t.platform)<clamp(t.coverage*(env.scenario.coverageMultiplier??1),0,1);
@@ -75,7 +75,7 @@ export function count(env,w,a){
   if(policy.adaptive&&t.family==='rfid'){
    const scan=beginScan(t,p,w,r,s.accuracyMultiplier??1,policy);
    observed=observation(scan);m.rfidSessions++;m.rfidPasses++;
-   while(shouldRepeat(observed,t,p.record,policy)){
+   while(shouldRepeat(policy.observableReconciliation?observableRead(observed,t,p,w,s.rfidTagEstimate??.9):observed,t,p.record,policy)){
     const extra=extraTask(t,p,w,{training:w.trainingLevel,policy});
     if(extra.operatorMinutes>w.minutes+1e-8||elapsed+extra.elapsedMinutes>limit*(t.fleetSize??1))break;
     if(!env.consume(w,extra.operatorMinutes,'audit'))break;
@@ -89,6 +89,27 @@ export function count(env,w,a){
    if(t.family==='rfid'){m.rfidSessions++;m.rfidPasses+=observed.passes??1;}
   }
   if(observed.measured===null){m.skippedAudits++;continue;}
+  if(policy.observableReconciliation&&t.family==='rfid'){
+   const visible=observableRead(observed,t,p,w,s.rfidTagEstimate??.9),decision=reconciliationDecision(visible,t,p.record,p.readDeferrals??0);
+   if(decision==='defer'){p.readDeferrals=(p.readDeferrals??0)+1;m.deferredDiscrepancies++;continue;}
+   if(decision==='unavailable'){m.skippedAudits++;continue;}
+   let measured=visible.measured;
+   if(decision==='verify'){
+    const minutes=physicalVerificationMinutes(p.stock);
+    if(!env.consume(w,minutes,'audit')){m.skippedAudits++;continue;}
+    m.verificationMinutes+=minutes;m.fullRecounts++;
+    // Only a paid physical recount can authorize a nonzero correction.
+    measured=r('verify')<.995?p.stock:Math.max(0,p.stock+1);
+   }
+   p.readDeferrals=0;m.audits++;w.today.audits++;env.periodOps[w.id].audits++;
+   w.knownError+=Math.abs(measured-p.record);w.knownSamples++;p.lastAudit=d;
+   if(measured===p.record)continue;
+   if(!env.consume(w,t.correctionMinutes,'audit')){m.skippedAudits++;continue;}
+   m.correctionMinutes+=t.correctionMinutes;
+   const delta=measured-p.record,lag=Math.max(0,Math.ceil(t.latencyDays+(s.latencyExtraDays??0)));
+   if(lag===0){env.correct(p,delta,d);m.correctedAudits++;}else env.pending.push({w:w.id,i,delta,observed:d,due:d+lag,cost:0,correctionAtObservation:p.correctionTotal});
+   continue;
+  }
   const effort=verification(t,p,observed,policy);m.audits++;w.today.audits++;env.periodOps[w.id].audits++;
   w.knownError+=Math.abs(observed.measured-p.record);w.knownSamples++;p.lastAudit=d;
   if(observed.measured===p.record)continue;

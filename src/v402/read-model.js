@@ -10,7 +10,8 @@ export const POLICIES={
  R3:{adaptive:true,recount:'legacy'},
  R4:{adaptive:true,recount:'common'},
  R5:{adaptive:true,recount:'common',triage:true},
- R6:{adaptive:true,recount:'common',triage:true,conservative:true}
+ R6:{adaptive:true,recount:'common',triage:true,conservative:true},
+ R7:{adaptive:true,recount:'common',observableReconciliation:true,conservative:true}
 };
 export function binomial(n,q,draw){
  n=Math.max(0,Math.floor(n));q=clamp(q,0,1);if(n===0||q===0)return 0;if(q===1)return n;
@@ -92,4 +93,28 @@ export function verification(e,p,o,policy={}){
  if(policy.recount==='common')return {verification:needs?3+Math.max(1,p.stock)*(1/.22+4)/60:0,correction:e.correctionMinutes,targeted:false,defer:false};
  if(o.passes)return {verification:Math.max(1,p.stock)*e.verifySeconds/60,correction:e.correctionMinutes,targeted:false,defer:false};
  return {...legacyEffort(e,p,o),targeted:false,defer:false};
+}
+
+// R7 is an experimental observable-only policy, NOT a calibrated confidence interval.
+// Geometry/material properties and tag coverage estimate are declared inputs.
+// Never expose actual hidden stock, actual tag fraction or realized sensor shock.
+export function observableRead(o,e,p,w,tagEstimate=.9){
+ if(!Number.isFinite(tagEstimate)||tagEstimate<0||tagEstimate>1)throw Error('Invalid declared RFID tag coverage estimate');
+ return {kind:o.kind,measured:o.measured,grain:o.grain,passes:o.passes,
+  probability:probability(detection(e,p,w),o.passes,.15),tagFraction:tagEstimate};
+}
+export function reconciliationDecision(o,e,record,priorDeferrals=0){
+ if(o.measured===null)return 'unavailable';
+ if(!Number.isInteger(priorDeferrals)||priorDeferrals<0)throw Error('Invalid deferral counter');
+ if(o.grain!==1||o.tagFraction<.98||o.probability<.5)return 'verify';
+ if(o.measured===record&&o.probability*o.tagFraction>=.995&&priorDeferrals===0)return 'agree';
+ const band=evidence(o,e,record,{conservative:true});
+ // No count estimate is ever written into ERP. Uncertainty permits two
+ // deferred discrepancies, then requires physical evidence even on agreement.
+ if(band.uncertain&&Number.isFinite(band.upper)&&priorDeferrals<2)return 'defer';
+ return 'verify';
+}
+export function physicalVerificationMinutes(stock){
+ if(!Number.isFinite(stock)||stock<0)throw Error('Invalid physical workload');
+ return 3+Math.max(1,stock)*(1/.22+4)/60;
 }

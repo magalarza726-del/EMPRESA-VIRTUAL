@@ -1,4 +1,4 @@
-name: Tommy V5.26 RFID versus manual mechanism experiment
+name: Tommy V5.27 RFID observable reconciliation and paid fleet experiment
 on:
   push:
     branches: [development/tommy-scientific]
@@ -23,7 +23,7 @@ jobs:
       - run: V526_PILOT=1 node scripts/tommy-rfid526.mjs 0 1 pilot.json
       - uses: actions/upload-artifact@v4
         with:
-          name: v526-pilot
+          name: v527-pilot
           path: pilot.json
           if-no-files-found: error
   experiments:
@@ -44,7 +44,7 @@ jobs:
       - run: node scripts/tommy-rfid526.mjs ${{ matrix.index }} ${{ matrix.volume }} report.json
       - uses: actions/upload-artifact@v4
         with:
-          name: v526-${{ matrix.index }}-${{ matrix.volume }}
+          name: v527-${{ matrix.index }}-${{ matrix.volume }}
           path: report.json
           if-no-files-found: error
           retention-days: 90
@@ -66,7 +66,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
           for i in 0 1 2 3 4 6 7 8; do
             for v in 1 4 16; do
-              id=$(awk -F '\t' -v n="v526-$i-$v" '$1==n {print $2}' artifacts.tsv)
+              id=$(awk -F '\t' -v n="v527-$i-$v" '$1==n {print $2}' artifacts.tsv)
               [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $i $v"; exit 1; }
               mkdir -p "data/$i-$v"
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
@@ -77,7 +77,7 @@ jobs:
       - run: python tommy/rfid526_summary.py --root data --out report.json
       - uses: actions/upload-artifact@v4
         with:
-          name: v526-rfid-mechanism-report
+          name: v527-rfid-mechanism-report
           path: report.json
           if-no-files-found: error
           retention-days: 90
