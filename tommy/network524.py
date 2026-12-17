@@ -8,7 +8,8 @@ from pathlib import Path
 from collections import defaultdict
 import numpy as np
 import joblib
-from sklearn.ensemble import ExtraTreesRegressor,RandomForestRegressor
+from sklearn.ensemble import ExtraTreesRegressor,RandomForestRegressor,HistGradientBoostingRegressor
+from sklearn.multioutput import MultiOutputRegressor
 from sklearn.linear_model import Ridge
 from sklearn.tree import DecisionTreeRegressor
 from reviewer import sha
@@ -75,10 +76,10 @@ def fit(gs,name,params,seed):
     # Standardize based on TRAIN only, including Ridge input standardization.
     mu=np.average(X[:,mask],axis=0,weights=W);sd=np.maximum(np.sqrt(np.average((X[:,mask]-mu)**2,axis=0,weights=W)),1e-8)
     ym=np.average(Y,axis=0,weights=W);ys=np.maximum(np.sqrt(np.average((Y-ym)**2,axis=0,weights=W)),1e-8)
-    cls={"ridge":Ridge,"glass":DecisionTreeRegressor,"forest":RandomForestRegressor,"robust":ExtraTreesRegressor}[name]
+    cls={"ridge":Ridge,"glass":DecisionTreeRegressor,"forest":RandomForestRegressor,"robust":ExtraTreesRegressor,"gradient_boosting":HistGradientBoostingRegressor}[name]
     kw={} if name=="ridge" else {"random_state":seed}
     if name in ("forest","robust"):kw["n_jobs"]=2
-    model=cls(**params,**kw);model.fit((X[:,mask]-mu)/sd,(Y-ym)/ys,sample_weight=W)
+    model=MultiOutputRegressor(cls(**params,**kw),n_jobs=1) if name=="gradient_boosting" else cls(**params,**kw);model.fit((X[:,mask]-mu)/sd,(Y-ym)/ys,sample_weight=W)
     return {"model":model,"mask":mask,"mu":mu,"sd":sd,"ym":ym,"ys":ys}
 def predict(bundle,g):
     X=np.stack([q["x"] for q in g]);p=bundle["model"].predict((X[:,bundle["mask"]]-bundle["mu"])/bundle["sd"])*bundle["ys"]+bundle["ym"]

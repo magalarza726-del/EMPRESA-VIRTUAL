@@ -7,10 +7,8 @@ const profiles=JSON.parse(fs.readFileSync(profilePath,'utf8')),d=design(split,in
 let report;
 if(phase==='forecast')report=forecast(d);
 else {
- const lock=JSON.parse(fs.readFileSync(lockPath,'utf8')),digest=lock.lockDigest;
- delete lock.lockDigest;
- // Python writes a separate canonical hash of the complete lock; verify byte hash
- // of forecast file in Python before the evaluation call and retain lock hash.
- lock.lockDigest=digest;report=evaluation(d,lock);
+ const raw=fs.readFileSync(lockPath),hash=createHash('sha256').update(raw).digest('hex');
+ if(hash!==fs.readFileSync(lockPath+'.sha256','utf8').trim())throw Error('Decision lock file digest mismatch');
+ const lock=JSON.parse(raw);report=evaluation(d,lock);
 }
 fs.writeFileSync(out,JSON.stringify(report),{flag:'wx'});console.log('MEGA525_CASE_OK',phase,split,index,d.library.length,d.years,d.sites);

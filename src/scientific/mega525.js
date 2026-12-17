@@ -14,10 +14,10 @@ const sum=a=>a.reduce((s,x)=>s+x,0);
 const assert=(x,m)=>{if(!x)throw Error(m);};
 export function design(split,index,calibration){
  assert(Object.hasOwn(COUNTS,split)&&Number.isInteger(index)&&index>=0&&index<COUNTS[split],'Invalid MEGA cohort');
- assert(calibration?.source==='m5'&&calibration.splits?.[split]?.profiles?.length,'Missing verified M5 profile bank');
+ assert(calibration?.sha256==='f368e66ed1dbecb48b2cc8fc589bf68b3deddbbb36bf5c88b4d6d0a09b9b6724'&&calibration?.source==='m5'&&calibration.splits?.[split]?.profiles?.length,'Missing verified M5 profile bank');
  const seed=ROOTS[index%ROOTS.length],r=random(derive(seed,'mega525-design',split,index)),pick=a=>a[Math.floor(r()*a.length)];
  const useM5=index%4===0,cal=useM5?calibration:null,market=pick(['fixed','random','evidence-informed']);
- const legacy=index%5===0;
+ const legacy=Math.floor(index/5)%5===0;
  const raw=makeCase({seed,split,index,mode:market,calibration:cal});
  // Deliberate historical-domain stratum, retaining original brownfield installations.
  const requestedSites=legacy?3:pick([1,2,3,5,10,20]),sites=Math.min(requestedSites,raw.profile.skuDistinct),years=legacy?10:pick([1,3,5,10,15,20]);
@@ -112,5 +112,5 @@ export function evaluation(d,locked){
   const k=s.join('|');if(!paths.has(k))paths.set(k,trials(d.c,d.library,s,{...opts,baseline:base}));
   const rs=paths.get(k);temporal[name]={schedule:s,metrics:metrics(rs,locked.paybackLimit),rows:rs.map(({base,...r})=>r)};
  }
- return {...meta(d),phase:'evaluation',root:opts.root,repeats:opts.repeats,scenarios:SC.map(s=>s.name),rows,temporal,lockDigest:locked.lockDigest};
+ return {...meta(d),phase:'evaluation',root:opts.root,repeats:opts.repeats,scenarios:SC.map(s=>s.name),rows,temporal,evaluationEpisodes:(rows.length+[...paths.keys()].filter(k=>k.split('|').some(a=>a!=='keep')).length)*opts.repeats*SC.length,lockDigest:locked.lockDigest};
 }
