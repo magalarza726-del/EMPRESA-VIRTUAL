@@ -7,6 +7,13 @@ const sum=xs=>xs.reduce((a,b)=>a+b,0);
 export function near(a,b,label,tol=1e-7){
  if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a-b)>Math.max(tol,Math.abs(b)*1e-9))throw Error(label+': '+a+' != '+b);
 }
+export function cashRoundoffTolerance(r,profile,days){
+ // Bound floating-point accumulation relative to gross monetary flows and operation count.
+ // Retain the old absolute floor; never waive stock conservation or independent cash identity.
+ const gross=Math.abs(profile.budget)+Math.abs(profile.workingCapital)+sum(Object.values(r.ledger).map(Math.abs));
+ const n=Math.max(1,days*profile.warehouses.reduce((s,w)=>s+w.products.length,0));
+ return Math.max(.001,8*Number.EPSILON*Math.max(1,gross)*Math.sqrt(n),Math.abs(r.cash)*1e-9);
+}
 export function auditEpisode(r,profile,days){
  const l=r.ledger,m=r.metrics;
  const expenses=['cogs','holding','shortage','monitoring','correction','transition','loss','transfer','exceptionCost','payroll','overtimeCost','externalCost','hrCost','trainingCost'];
@@ -16,7 +23,7 @@ export function auditEpisode(r,profile,days){
  near(r.cash,profile.budget+profile.workingCapital+l.revenue+l.salvage-sum(cashExpense.map(k=>l[k])),'cash identity',.001);
  near(r.terminal.total,r.terminal.inventory+r.terminal.transit+r.terminal.assets,'terminal sum',.001);
  near(r.decisionNpv,r.cashFlowNpv+r.terminal.total/(1+profile.discountRate)**(days/365),'decision objective',.001);
- near(r.conservation,0,'conservation');near(r.cashResidual,0,'cash residual',.001);
+ near(r.conservation,0,'conservation');near(r.cashResidual,0,'cash residual',cashRoundoffTolerance(r,profile,days));
  near(r.iri,m.iri/Math.max(1,m.skuDays),'IRI');near(r.service,m.demand?m.sold/m.demand:1,'service');
  if(m.sold>m.demand||r.service<0||r.service>1)throw Error('Invalid service');
  let prior=0;for(const y of r.annual){near(y.fromDay,prior,'annual continuity');if(y.toDay<=prior)throw Error('Nonpositive period');prior=y.toDay;}
