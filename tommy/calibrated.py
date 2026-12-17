@@ -65,9 +65,9 @@ def prob(e,p,w):
     z*= (1-p["metalFraction"]*e["metalPenalty"])*(1-p["liquidFraction"]*e["liquidPenalty"]) if rf else 1
     z*=1-p["occlusion"]*(.3 if rf else 1)*e["occlusionPenalty"]
     return float(np.clip(z,0,1))
-def structural(req):
+def structural(req,extended=False):
     f=req["features"];co=f["company"];T=f["decisionContext"]["days"]//365;days=T*365;r=co["discountRate"];af=annuity(T,r);scale=sale_scale(f)
-    require(T==10,"Current structural benchmark is ten years")
+    require((1<=T<=20 if extended else T==10) and f["decisionContext"]["days"]==T*365,"Invalid structural horizon")
     from features import estimate_cost
     def state(plan,incumbent=False,old_plan=None):
         life=hours=discrep=holding=margin=physical=quality=0.

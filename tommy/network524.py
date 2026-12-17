@@ -14,6 +14,8 @@ from sklearn.tree import DecisionTreeRegressor
 from reviewer import sha
 from scientific import digest
 from hybrid import require,write
+from scipy.optimize import lsq_linear
+from calibrated import structural,ranks as calibrated_ranks,FEATURES
 ROOTS=(524026,524126,524226)
 COUNTS={"train":24,"validation":12,"test":18}
 MODEL_SEEDS=(524031,524032,524033)
@@ -108,6 +110,38 @@ def heuristic(req):
             cost+=e["price"]+e["integration"]+e["trainingFee"]+(e["annualMaintenance"]+e["annualLicense"])*days/365
         vals[c["candidate"]]=value-cost
     return sorted((k for k in vals if k!="keep"),key=lambda k:(-vals[k],k))
+def structural_request(req):
+    f=req["features"];cs=[]
+    fields=("family","platform","granularity","price","integration","annualMaintenance","annualLicense","tagPrice","scanPrice","lifeYears","nominalReadsPerSec","effectiveReadsPerSec","rangeM","readProbability","falsePositiveRate","availability","coverage","setupMinutes","handlingSeconds","verifySeconds","correctionMinutes","travelMps","autonomyMinutes","rechargeMinutes","operatorFraction","trainingHoursPerWorker","trainingFee","installDays","removalCost","salvageFraction","latencyDays","prevention","metalPenalty","liquidPenalty","occlusionPenalty","relativeMeasurementError","locationErrorM","tagSeconds")
+    old=[[{"equipment":d["equipment"],"strategy":d["strategy"]} for d in w["installed"]] for w in f["warehouses"]]
+    for c in req["candidates"]:
+        plan=[list(x) for x in old]
+        for d in c["changes"]:
+            plan[d["site"]]=[{"equipment":{k:d["equipment"][k] for k in fields},"strategy":d["strategy"]}]
+        cs.append({"candidate":c["candidate"],"kind":c["kind"],"features":plan})
+    return {"features":f,"candidates":cs}
+def economic_inputs(req):
+    r=structural_request(req)
+    return r,structural(r,extended=True)
+def fit_economic(a,b,A,B):
+    sa=[economic_inputs(r["request"]) for r in a];sb=[economic_inputs(r["request"]) for r in b]
+    X=[];Y=[];W=[]
+    for (_,st),g in zip(sa,A):
+        require([q["candidate"] for q in st]==[q["id"] for q in g],"Economic candidate mismatch")
+        ok=[i for i,q in enumerate(g) if q["metrics"]["feasible"]]
+        for i in ok:X.append(st[i]["x"]);Y.append(g[i]["y"][0]);W.append(1/len(ok))
+    X=np.asarray(X);Y=np.asarray(Y);W=np.asarray(W);sd=np.maximum(np.sqrt(np.average(X**2,axis=0,weights=W)),1e-8)
+    prior=np.array([1.,.1,1.,1.,1.,0.]);trials=[]
+    for alpha in (0.,.001,.01,.1,1.,10.):
+        mat=np.vstack([X*np.sqrt(W[:,None]),np.sqrt(alpha)*np.diag(sd)])
+        target=np.r_[Y*np.sqrt(W),np.sqrt(alpha)*sd*prior]
+        sol=lsq_linear(mat,target,bounds=(0,20),tol=1e-10,max_iter=2000)
+        require(sol.success and np.isfinite(sol.x).all(),"Economic calibration failure")
+        cfg={"coef":sol.x.tolist(),"weights":[.25]*4}
+        loss=float(np.mean([regret(g,calibrated_ranks(r,cfg,st)[1]["calibrated_npv"]) for (r,st),g in zip(sb,B)]))
+        trials.append({"alpha":alpha,"config":cfg,"meanLoss":loss})
+    w=min(trials,key=lambda q:(q["meanLoss"],q["alpha"]))
+    return {"selected":w,"trials":trials,"fitRows":len(Y),"features":FEATURES,"scope":"Same new 24 train / 12 validation firms, six regularization trials; deterministic constrained structural regression; no field calibration"}
 def freeze(train,val,out):
     a=load(train,"train");b=load(val,"validation");require(a[0]["commit"]==b[0]["commit"],"Different commits")
     require(not {r["company"] for r in a}&{r["company"] for r in b},"Leakage")
@@ -122,7 +156,8 @@ def freeze(train,val,out):
             trials.append({"index":ix,"params":params,"validationLossBySeed":losses,"meanLoss":float(np.mean(losses))})
         w=min(trials,key=lambda t:(t["meanLoss"],t["index"]));selected[name]=w;results[name]=trials
         for seed in MODEL_SEEDS:joblib.dump(fit(A,name,w["params"],seed),p/f"{name}-{seed}.joblib")
-    manifest={"version":"5.24","status":"frozen before evaluation","commit":a[0]["commit"],"train":[r["company"] for r in a],"validation":[r["company"] for r in b],"dataDigests":{r["company"]:digest(r) for r in a+b},"grid":results,"selected":selected,"primary":min(selected,key=lambda n:(selected[n]["meanLoss"],n)),"modelSeeds":MODEL_SEEDS,"files":{f.name:sha(f) for f in p.glob("*.joblib")},"industrialCalibration":False}
+    economic=fit_economic(a,b,A,B)
+    manifest={"economic":economic,"version":"5.24","status":"frozen before evaluation","commit":a[0]["commit"],"train":[r["company"] for r in a],"validation":[r["company"] for r in b],"dataDigests":{r["company"]:digest(r) for r in a+b},"grid":results,"selected":selected,"primary":min(selected,key=lambda n:(selected[n]["meanLoss"],n)),"modelSeeds":MODEL_SEEDS,"files":{f.name:sha(f) for f in p.glob("*.joblib")},"industrialCalibration":False}
     write(p/"freeze.json",manifest);print("V524_NETWORK_FREEZE_OK",manifest["primary"])
 def confirm(test,frozen,out):
     rs=load(test,"test");p=Path(frozen);f=json.loads((p/"freeze.json").read_text())
@@ -134,6 +169,8 @@ def confirm(test,frozen,out):
     for r in rs:
         g=group(r);actual=group(r,True);ids=[q["id"] for q in g];choices={"direct":best(g,ids),"keep":"keep"}
         orders={"heuristic":heuristic(r["request"]),"random":list(np.random.default_rng(r["seed"]+r["index"]).permutation([x for x in ids if x!="keep"]))}
+        er,est=economic_inputs(r["request"]);eo,ep,_=calibrated_ranks(er,f["economic"]["selected"]["config"],est)
+        choices["calibrated_npv"]=ep["calibrated_npv"];orders["calibrated_npv"]=eo["calibrated_npv"]
         seed_choices={}
         for n in GRID:
             ps=[predict(models[n,s],g) for s in MODEL_SEEDS]
@@ -157,8 +194,8 @@ def confirm(test,frozen,out):
         detail.append({"company":r["company"],"seed":r["seed"],"sites":r["sites"],"years":r["years"],"business":r["business"],"choices":choices,"modelSeedChoices":seed_choices,"evaluationHalves":[h1,h2],"sameEvaluationHalfWinner":h1==h2,"result":res})
     def stat(ds):
         return {n:{"meanDelta":float(np.mean([d["result"][n]["meanDelta"] for d in ds])),"utilityNormalized":float(np.mean([d["result"][n]["utilityNormalized"] for d in ds])),"regret":float(np.mean([d["result"][n]["regret"] for d in ds])),"serviceViolationRate":float(np.mean([d["result"][n]["minService"]<-.005 for d in ds]))} for n in ds[0]["result"]}
-    primary=f["primary"]+"8";diff=np.array([d["result"][primary]["utilityNormalized"]-d["result"]["heuristic8"]["utilityNormalized"] for d in detail]);rng=np.random.default_rng(524035)
-    report={"version":"5.24","primary":primary,"summary":stat(detail),"byGeneratorSeed":{str(s):stat([d for d in detail if d["seed"]==s]) for s in ROOTS},"eventHalfAgreement":float(np.mean([d["sameEvaluationHalfWinner"] for d in detail])),"trainingSeedUnanimity":{n:float(np.mean([len(set(d["modelSeedChoices"][n]))==1 for d in detail])) for n in GRID},"primaryMinusHeuristic8":{"mean":float(diff.mean()),"ci95":np.quantile(diff[rng.integers(len(diff),size=(4000,len(diff)))].mean(axis=1),[.025,.975]).tolist()},"individual":detail,"freezeSHA256":sha(p/"freeze.json"),"scope":"Exploratory new variable-domain models trained on 24, validated on 12, tested on 18. Three training and generator seeds, two forecast and four evaluation replicates. Small cells, no causal topology comparison; no industrial calibration; fixed action portfolio, no final holdout. Heuristic is transparent untuned control; V5.17 remains the calibrated ten-year benchmark."}
+    primary=f["primary"]+"8";diff=np.array([d["result"][primary]["utilityNormalized"]-d["result"]["calibrated_npv8"]["utilityNormalized"] for d in detail]);rng=np.random.default_rng(524035)
+    report={"version":"5.24","primary":primary,"summary":stat(detail),"byGeneratorSeed":{str(s):stat([d for d in detail if d["seed"]==s]) for s in ROOTS},"eventHalfAgreement":float(np.mean([d["sameEvaluationHalfWinner"] for d in detail])),"trainingSeedUnanimity":{n:float(np.mean([len(set(d["modelSeedChoices"][n]))==1 for d in detail])) for n in GRID},"primaryMinusCalibratedNPV8":{"mean":float(diff.mean()),"ci95":np.quantile(diff[rng.integers(len(diff),size=(4000,len(diff)))].mean(axis=1),[.025,.975]).tolist()},"individual":detail,"freezeSHA256":sha(p/"freeze.json"),"scope":"Exploratory new variable-domain models trained on 24, validated on 12, tested on 18. Three training and generator seeds, two forecast and four evaluation replicates. Small cells, no causal topology comparison; no industrial calibration; fixed action portfolio, no final holdout. Legacy heuristic is untuned; calibrated NPV adapted and fitted on the same new cohort, six alpha trials. V5.17 preserved."}
     write(out,report);print("V524_NETWORK_TEST_OK",primary,report["eventHalfAgreement"])
 def main():
     p=argparse.ArgumentParser();s=p.add_subparsers(dest="cmd",required=True)

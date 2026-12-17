@@ -117,7 +117,7 @@ export function trials(c,library,schedule,{years,root,repeats,scenarios=SC,workf
   const seed=derive(root,c.seed,c.split,c.index,'v524-events',rep);
   const base=baseline?.find(r=>r.scenario===s.name&&r.rep===rep)?.base??runSchedule(c,library,Array(years).fill('keep'),{years,seed,scenario:s,workforce,forecast});
   try{
-   const r=runSchedule(c,library,schedule,{years,seed,scenario:s,workforce,forecast});
+   const r=schedule.every(a=>a==='keep')?base:runSchedule(c,library,schedule,{years,seed,scenario:s,workforce,forecast});
    near(r.potentialRevenue,base.potentialRevenue,'paired potential sales',.001);
    const annual=r.annual.map((a,i)=>a.cashFlowNpv-base.annual[i].cashFlowNpv);
    rows.push({scenario:s.name,rep,seed,feasible:true,delta:r.decisionNpv-base.decisionNpv,serviceDelta:r.service-base.service,iriDelta:r.iri-base.iri,payback:payback(annual),annualDeltaCashFlow:annual,annual:r.annual,planned:r.planned,base});
@@ -170,9 +170,9 @@ export function search(c,library,{years,workforce,root,repeats=2,budget=24,limit
  const order=Array.from({length:years},(_,i)=>i).sort((a,b)=>Math.min(a,years-1-a)-Math.min(b,years-1-b)||a-b);
  const ranked=[...trace].sort((a,b)=>b.utility-a.utility).map(x=>x.schedule[0]);
  for(let pass=0;pass<2&&cache.size<budget;pass++){
-  for(const y of order){for(const a of ranked.slice(0,4)){
-   const incumbent=best(trace),s=[...incumbent.schedule];s[y]=a;inspect(s);if(cache.size>=budget)break;
-  }if(cache.size>=budget)break;}
+  for(const y of order){for(const a of ranked.slice(0,4)){for(const pb of [false,true]){
+   const incumbent=best(trace,pb),s=[...incumbent.schedule];s[y]=a;inspect(s);if(cache.size>=budget)break;
+  }if(cache.size>=budget)break;}if(cache.size>=budget)break;}
  }
- return {staticBest,staticPayback,temporalBest:best(trace),temporalPayback:best(trace,true),trace,uniqueForecastSchedules:cache.size,forecastEpisodes:cache.size*scenarios.length*repeats,root,limit};
+ return {staticBest,staticPayback,temporalBest:best(trace),temporalPayback:best(trace,true),trace,uniqueForecastSchedules:cache.size,forecastEpisodes:cache.size*scenarios.length*repeats,forecastSeeds:[...new Set(baseline.map(x=>x.seed))],root,limit};
 }

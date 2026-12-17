@@ -13,7 +13,7 @@ const baseline=trials(c,library,Array(years).fill('keep'),ev),cache=new Map(),re
 for(const [n,schedule] of Object.entries(choices)){
  const key=schedule.join('|');if(!cache.has(key))cache.set(key,trials(c,library,schedule,{...ev,baseline}));
  const rows=cache.get(key);
- if(rows.some(x=>baseline.some(b=>b.seed===x.seed)&&locked.root===evaluationRoot))throw Error('Seed leakage');
+ if(rows.some(x=>locked.forecastSeeds.includes(x.seed)))throw Error('Seed leakage');
  result[n]={schedule,...metrics(rows,locked.limit),rows:rows.map(({base,...r})=>r)};
 }
 fs.writeFileSync(out,JSON.stringify({version:'5.24',mode:'temporal',index,seed,company:c.companyId,sites,years,business,workforce,controls,library,forecastRoot,evaluationRoot,locked,result,commit:process.env.GITHUB_SHA??null,industrialCalibration:false,pilot}),{flag:'wx'});console.log('V524_TEMPORAL_OK',index,years,JSON.stringify(Object.fromEntries(Object.entries(result).map(([k,v])=>[k,v.meanDelta]))));
