@@ -1,0 +1,330 @@
+name: Tommy V5.17 literature-calibrated methods and real-sales sensitivity
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-calibrated.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-v517-calibrated
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: |
+          python tommy/test_calibrated.py
+          python tommy/test_calibrated_hybrid.py
+          python tommy/test_reviewer_manifest.py
+          python -m compileall -q tommy
+      - name: Retrieve same original training and validation reports as Robust
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49704737768/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 41); do get "v59-train-$i" "data/train/$i"; done
+          for i in $(seq 0 13); do get "v59-validation-$i" "data/validation/$i"; done
+      - run: |
+          mkdir -p frozen
+          python tommy/calibrated.py --train data/train --validation data/validation --out frozen/freeze.json
+          cp data/v517-literature.json frozen/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-calibrated-freeze
+          path: frozen/
+          retention-days: 90
+          if-no-files-found: error
+  m5_profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Download verified M5 sales data and fit separate store profile groups
+        run: |
+          python scripts/v3-calibrate.py --source m5 --download --csv m5-sales.csv --out profiles.json
+          python - <<'PY'
+          import json
+          p=json.load(open('profiles.json'))
+          s=p['splits']; a,b,c=[set(s[k]['stores']) for k in ('train','validation','test')]
+          assert a and b and c and not (a&b or a&c or b&c)
+          assert len(a|b|c)==10
+          print('TOMMY_M5_REAL_SALES_OK',p['sha256'],{k:v['series'] for k,v in s.items()})
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-m5-profiles
+          path: profiles.json
+          retention-days: 90
+          if-no-files-found: error
+  replay:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve frozen Base, Robust and calibrated methods
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p models/tommy-base robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d robust
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v517-calibrated-freeze calibrated
+      - name: Recover original V5.16 test archive without resimulation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49823389113/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 17); do get "v516-robust-hybrid-fresh-$i" "archive/$i"; done
+      - run: python tommy/calibrated_hybrid.py replay --root archive --models models --robust robust --calibrated calibrated/freeze.json --out replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-calibrated-replay
+          path: replay.json
+          retention-days: 90
+          if-no-files-found: error
+  synthetic_cases:
+    needs: [fit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve frozen Base, Robust and calibrated methods
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p models/tommy-base robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d robust
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v517-calibrated-freeze calibrated
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-calibrated-hybrid.mjs forecast ${{ matrix.index }} forecast.json 
+      - run: python tommy/calibrated_hybrid.py lock --forecast forecast.json --models models --robust robust --calibrated calibrated/freeze.json --out lock.json
+      - run: node scripts/tommy-calibrated-hybrid.mjs evaluate ${{ matrix.index }} actual.json lock.json 
+      - run: python tommy/calibrated_hybrid.py evaluate --lock lock.json --actual actual.json --out result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-synthetic-${{ matrix.index }}
+          path: |
+            forecast.json
+            lock.json
+            actual.json
+            result.json
+          retention-days: 90
+          if-no-files-found: error
+  synthetic_report:
+    needs: synthetic_cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Collect complete cohort
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 11); do get "v517-synthetic-$i" "reports/$i"; done
+      - run: python tommy/calibrated_hybrid.py aggregate --root reports --seed 518026 --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-synthetic-report
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+  m5_cases:
+    needs: [fit, m5_profiles]
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve frozen Base, Robust and calibrated methods
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p models/tommy-base robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d robust
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v517-calibrated-freeze calibrated
+      - name: Retrieve real sales profile bank
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v517-m5-profiles m5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-calibrated-hybrid.mjs forecast ${{ matrix.index }} forecast.json - m5/profiles.json
+      - run: python tommy/calibrated_hybrid.py lock --forecast forecast.json --models models --robust robust --calibrated calibrated/freeze.json --out lock.json
+      - run: node scripts/tommy-calibrated-hybrid.mjs evaluate ${{ matrix.index }} actual.json lock.json m5/profiles.json
+      - run: python tommy/calibrated_hybrid.py evaluate --lock lock.json --actual actual.json --out result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-m5-${{ matrix.index }}
+          path: |
+            forecast.json
+            lock.json
+            actual.json
+            result.json
+          retention-days: 90
+          if-no-files-found: error
+  m5_report:
+    needs: m5_cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Collect complete cohort
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 11); do get "v517-m5-$i" "reports/$i"; done
+      - run: python tommy/calibrated_hybrid.py aggregate --root reports --seed 518126 --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v517-m5-report
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
