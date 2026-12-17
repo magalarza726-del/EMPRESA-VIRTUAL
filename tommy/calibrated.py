@@ -114,7 +114,7 @@ def structural(req):
                 exposure=min(n,(dem*w["errorRate"]*(1-prevent)+n*w["shrinkRate"])*age)
                 discrep+=exposure*cost
                 holding+=exposure*cost*co["holdingRateDaily"]*365
-                margin+=min(dem*365,exposure*365/max(1,age+1))*unit_margin
+                margin+=min(dem,exposure)*365*unit_margin
                 physical+=min(n*365*w["shrinkRate"],dem*365)*cost
                 quality+=n*cost*reset
             # Labor capacity has an opportunity cost only to the extent that audit work
@@ -123,7 +123,7 @@ def structural(req):
             pick=sum(p["demandEstimate"] for p in w["products"])*365*lp["pickMinutesPerUnit"]/60
             excess=max(0.,wh-max(0.,cap-pick))
             hours+=excess
-            if f["decisionContext"]["workforce"]!="fixed":annual+=excess*co["wage"]
+            if f["decisionContext"]["workforce"]=="fixed":hours-=excess # fixed payroll: no direct avoidable wage
             life+=af*annual
         return np.array([life,discrep,holding,margin,hours*co["wage"],physical,quality],float)
     old=[w["installed"] for w in f["warehouses"]];baseline=state(old,True);out=[]
@@ -145,8 +145,8 @@ def topsis(a,w):
     den=np.linalg.norm(a,axis=0);z=a/np.where(den>0,den,1)*w
     best=z.max(axis=0);worst=z.min(axis=0);dp=np.linalg.norm(z-best,axis=1);dm=np.linalg.norm(z-worst,axis=1)
     return np.divide(dm,dp+dm,out=np.full(len(a),.5),where=dp+dm>0)
-def ranks(req,config):
-    s=structural(req);X=np.array([z["x"] for z in s]);u=X@np.array(config["coef"])
+def ranks(req,config,prepared=None):
+    s=structural(req) if prepared is None else prepared;X=np.array([z["x"] for z in s]);u=X@np.array(config["coef"])
     keep=next(i for i,z in enumerate(s) if z["kind"]=="keep");ids=[z["candidate"] for z in s];scale=sale_scale(req["features"])
     # Engineering adjusted utility is not a calibrated probability or actual NPV.
     tco=np.array([z["tco"] for z in s]);capital=np.array([z["capital"] for z in s])
@@ -184,7 +184,7 @@ def fit(train,val):
         cfg={"coef":res.x.tolist(),"weights":[.25]*4}
         losses=[]
         for r,(st,g) in zip(b,B):
-            orders,pure,_=ranks(r["request"],cfg);idmap={q["candidate"]:q for q in g};q=idmap[pure["calibrated_npv"]]
+            orders,pure,_=ranks(r["request"],cfg,st);idmap={q["candidate"]:q for q in g};q=idmap[pure["calibrated_npv"]]
             oracle=max(utility(z) for z in g if z["y"][3]==1)
             losses.append(oracle-utility(q)+10*(q["y"][3]!=1)+2*(q["y"][2]<-.5))
         trials.append((float(np.mean(losses)),alpha,cfg))
@@ -196,8 +196,8 @@ def fit(train,val):
             for k in range(5-i-j):
                 w=[i/4,j/4,k/4,(4-i-j-k)/4]
                 c={**cfg,"weights":w};losses=[]
-                for r,(_,g) in zip(b,B):
-                    _,pure,_=ranks(r["request"],c);m={q["candidate"]:q for q in g};q=m[pure["topsis"]]
+                for r,(st,g) in zip(b,B):
+                    _,pure,_=ranks(r["request"],c,st);m={q["candidate"]:q for q in g};q=m[pure["topsis"]]
                     losses.append(max(utility(z) for z in g if z["y"][3]==1)-utility(q)+10*(q["y"][3]!=1)+2*(q["y"][2]<-.5))
                 weights.append((float(np.mean(losses)),w))
     score,w=min(weights,key=lambda x:(x[0],x[1]));cfg["weights"]=w
