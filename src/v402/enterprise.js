@@ -16,8 +16,8 @@ const econ=l=>l.revenue-l.cogs-l.holding-l.shortage-l.monitoring-l.correction-l.
 const observedEcon=l=>l.revenue-l.cogs-l.observedHolding-l.shortage-l.monitoring-l.correction-l.transition-l.transfer-l.exceptionCost-l.payroll-l.overtimeCost-l.externalCost-l.hrCost-l.trainingCost+l.salvage;
 function devicePublic(d){return {id:d.id,strategy:d.strategy,activeFrom:d.activeFrom,age:d.age,paid:d.paid,failures:d.failures};}
 export class Enterprise {
- constructor(profile,{seed=2026,days=3650,decisionDays=30,scenario={},catalogue=referenceEquipment(),plan,workforce='fixed'}={}){
-  if(!Number.isInteger(days)||days<1||days>3650||!Number.isInteger(decisionDays)||decisionDays<1||!['fixed','flexible','adaptive-common','contract-flex'].includes(workforce))throw Error('Invalid episode controls');this.profile=structuredClone(profile);this.profile.laborPolicy=validateLabor(this.profile);this.catalogue=catalogue.map(e=>({...e}));this.equipment=new Map(this.catalogue.map(e=>[e.id,e]));this.physicalKeys=new Map(this.catalogue.map(e=>[e.id,physicsKey(e)]));this.plan=validatePlan(this.profile,this.catalogue,plan);this.workforce=workforce;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
+ constructor(profile,{seed=2026,days=3650,decisionDays=30,scenario={},catalogue=referenceEquipment(),plan,workforce='fixed',extendedHorizon=false}={}){
+  if(!Number.isInteger(days)||days<1||days>(extendedHorizon?7300:3650)||!Number.isInteger(decisionDays)||decisionDays<1||!['fixed','flexible','adaptive-common','contract-flex'].includes(workforce))throw Error('Invalid episode controls');this.profile=structuredClone(profile);this.profile.laborPolicy=validateLabor(this.profile);this.catalogue=catalogue.map(e=>({...e}));this.equipment=new Map(this.catalogue.map(e=>[e.id,e]));this.physicalKeys=new Map(this.catalogue.map(e=>[e.id,physicsKey(e)]));this.plan=validatePlan(this.profile,this.catalogue,plan);this.workforce=workforce;this.seed=seed;this.days=days;this.decisionDays=decisionDays;
   this.scenario=scenario;this.coverageCache=new Map();this.day=0;this.w=this.profile.warehouses;for(const w of this.w)w.shiftMinutes=this.profile.laborPolicy.shiftMinutes;this.transit=[];this.pending=[];
   this.investmentBudget=Math.max(0,this.profile.budget);this.cash=this.investmentBudget+Math.max(0,this.profile.workingCapital??sum(this.w.flatMap(w=>w.products.map(p=>p.cost*p.target)))*1.5);this.initialCash=this.cash;this.ledger=zeroLedger();this.period=zeroLedger();
   this.byWarehouse=this.w.map(zeroLedger);this.periodBy=this.w.map(zeroLedger);this.periodOps=this.w.map(()=>({demand:0,sold:0,audits:0}));this.history=[];this.actions=[];this.units={initial:sum(this.w.flatMap(w=>w.products.map(p=>p.stock))),inbound:0,sold:0,returned:0,loss:0};
@@ -155,10 +155,11 @@ export class Enterprise {
    if(this.day<this.days&&this.profile.renewableBudget){const add=Math.max(0,Math.min(econ(ledger)*.1,this.cash-this.investmentBudget));this.investmentBudget+=add;this.annual.at(-1).budgetRenewal=add;}
   }
  }
- advance(){
+ advance(until=this.days){
+  if(!Number.isInteger(until)||until<=this.day||until>this.days)throw Error('Invalid advance boundary');
   const start=this.day;
   for(const w of this.w)adjustStaff(this,w);
-  while(this.day<Math.min(this.days,start+this.decisionDays))this.step();
+  while(this.day<Math.min(until,this.days,start+this.decisionDays))this.step();
   // Cash includes collections and actual purchase disbursements; hidden losses are not double charged.
   // Cash is settled daily; technology capital is deducted when the action is executed.
   const gains=this.periodBy.map(observedEcon);

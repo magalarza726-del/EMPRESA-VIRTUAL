@@ -44,8 +44,8 @@ const totals=p=>({units:sum(p.warehouses.flatMap(w=>w.products.map(x=>x.stock)))
 // No stock, recorded units, demand, value or volume added by increasing site count.
 // Cost/price for a SKU must agree; geometry and lead time use a common template.
 // Greenfield only. Staff floor of 1/site may increase payroll, explicitly reported.
-export function repartition(original,n){
- if(![1,2,3,5,10].includes(n))throw Error('Unsupported topology');
+export function repartition(original,n,{extended=false}={}){
+ if(!(extended?Number.isInteger(n)&&n>=1&&n<=20:[1,2,3,5,10].includes(n)))throw Error('Unsupported topology');
  const c=structuredClone(original),p=c.profile,base=structuredClone(p.warehouses[0]),group=new Map();
  const originalTotals=totals(p),staff=sum(p.warehouses.map(w=>w.staff)),capacity=sum(p.warehouses.map(w=>w.capacity));
  const workforce=Math.max(staff,n);
