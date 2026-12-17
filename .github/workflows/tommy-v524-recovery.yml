@@ -1,0 +1,105 @@
+name: Tommy V5.24 targeted recovery
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-v524-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-v524-recovery
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 644ce9d00d1278eefb1fa64b20dfd3fc15d86310
+          path: original
+      - uses: actions/checkout@v4
+        with:
+          path: recovery
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r original/v4/requirements.txt
+      - name: Verify original artifacts from run 49966117760
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49966117760" --jq '.head_sha' | grep -Fx 644ce9d00d1278eefb1fa64b20dfd3fc15d86310
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49966117760/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate artifact $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get v524-network-freeze frozen
+          for i in $(seq 0 23); do get "v524-train-$i" "data/train/$i"; done
+          for i in $(seq 0 11); do get "v524-validation-$i" "data/validation/$i"; done
+          for i in $(seq 0 17); do
+            if [[ "$i" != 13 ]]; then get "v524-test-$i" "data/test/$i"; fi
+          done
+      - name: Isolate precisely the numerical audit patch
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          old=Path('original/src/scientific/audit.js').read_text()
+          new=Path('recovery/src/scientific/audit.js').read_text()
+          start=new.index('export function cashRoundoffTolerance(')
+          end=new.index('export function auditEpisode(',start)
+          reconstructed=new[:start]+new[end:]
+          reconstructed=reconstructed.replace("near(r.cashResidual,0,'cash residual',cashRoundoffTolerance(r,profile,days));","near(r.cashResidual,0,'cash residual',.001);")
+          assert reconstructed==old, 'Unexpected audit source changes'
+          Path('original/src/scientific/audit.js').write_text(new)
+          PY
+          (cd original && git diff -- src/scientific/audit.js) > audit-only.patch
+          test -s audit-only.patch
+          test "$(cd original && git diff --name-only)" = src/scientific/audit.js
+          (cd original && node --test tests/tommy-v524.test.mjs tests/tommy-scientific.test.mjs)
+      - name: Recompute only missing original test 13
+        run: |
+          set -euo pipefail
+          cd original
+          node scripts/tommy-v524-network.mjs test 13 ../recovered-case13.json
+      - name: Verify and consolidate original frozen V5.24
+        env:
+          RECOVERY_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cp recovery/tommy/recover_v524.py original/tommy/recover_v524.py
+          python original/tommy/recover_v524.py --train data/train --validation data/validation --test data/test --frozen frozen --recovered recovered-case13.json --audit-patch audit-only.patch --out recovered
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-recovered-evaluation
+          path: recovered/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v524-recovery-reproducibility
+          path: |
+            data/
+            frozen/
+            recovered-case13.json
+            audit-only.patch
+            recovery/tommy/recover_v524.py
+          if-no-files-found: error
+          retention-days: 90

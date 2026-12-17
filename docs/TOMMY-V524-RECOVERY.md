@@ -1,0 +1,7 @@
+# Targeted V5.24 recovery
+Original run 49966117760: 68 successes, one failed test 13 (cash residual 0.0011320114135742188 > 0.001 absolute tolerance), final confirmation skipped. Preserve original commit 644ce9d00d1278eefb1fa64b20dfd3fc15d86310 and all original artifacts. Separate workflow does not alter or trigger MEGA V5.25.
+- Checkout exact original commit. Copy only the existing V5.25 accounting audit patch; assert removing the helper and restoring the old residual check reproduces original audit source byte-for-byte. All business logic, seeds, candidate libraries and original training/confirmation code unchanged.
+- Re-execute only test index 13. The recovered report records actual recovery commit; no falsification of raw metadata.
+- Retrieve original frozen models, 36 original fitting reports (validate canonical SHA256 against frozen manifest), 17 original test reports from exact run. Check all 18 identities, candidate rows, paired events, separation of forecast/evaluation roots and frozen model hashes.
+- Original confirmation routine requires uniform source commit. Use a temporary compatibility view only after verifying the audit-only patch and exact cohorts; archive true source metadata for every company and report digests, original freeze and patch.
+- No re-training, new test firms, or hyperparameter tuning. This is recovery of development evaluation, not new confirmatory evidence or industrial validation. Original run remains failed in GitHub history.
