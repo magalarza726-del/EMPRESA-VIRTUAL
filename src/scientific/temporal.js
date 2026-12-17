@@ -77,10 +77,11 @@ export function validateSchedule(schedule,library,years){
  const ids=new Set(library.map(a=>a.id));check(schedule.every(a=>ids.has(a)),'Unknown annual action');
  return [...schedule];
 }
-export function runSchedule(c,library,schedule,{years,seed,scenario=SC[0],workforce='fixed',forecast=false}){
+export function runSchedule(c,library,schedule,{years,seed,scenario=SC[0],workforce='fixed',forecast=false,readPolicy='R2',diagnostics=false}){
  validateSchedule(schedule,library,years);
+ check(Object.hasOwn(POLICIES,readPolicy),'Unknown read policy');
  const rec=forecast?reconstruct(c.profile):{p:structuredClone(c.profile),adjustment:0},p=rec.p,days=365*years;
- const env=new AnnualEnterprise(p,{plan:keepPlan(p),seed,days,catalogue:c.catalogue,workforce,extendedHorizon:true,scenario:{...c.correction.flags,...scenario,readPolicy:POLICIES.R2}});
+ const env=new AnnualEnterprise(p,{plan:keepPlan(p),seed,days,catalogue:c.catalogue,workforce,extendedHorizon:true,scenario:{...c.correction.flags,...scenario,readPolicy:POLICIES[readPolicy]}});
  const planned=[];
  for(let y=0;y<years;y++){
   check(env.day===y*365,'Annual clock drift');
@@ -102,7 +103,7 @@ export function runSchedule(c,library,schedule,{years,seed,scenario=SC[0],workfo
  const r=env.result();auditEpisode(r,p,days);
  near(sum(r.annual.map(y=>y.npv)),r.npv,'temporal NPV',.001);
  near(sum(r.annual.map(y=>y.cashFlowNpv)),r.cashFlowNpv,'temporal cash-flow NPV',.001);
- return {decisionNpv:r.decisionNpv,cashFlowNpv:r.cashFlowNpv,terminal:r.terminal,service:r.service,iri:r.iri,potentialRevenue:r.potentialRevenue,cash:r.cash,budget:r.budget,planned,observedAdjustment:rec.adjustment,
+ return {...(diagnostics?{ledger:r.ledger,metrics:r.metrics,profit:r.profit,cashResidual:r.cashResidual,conservation:r.conservation}:{}),decisionNpv:r.decisionNpv,cashFlowNpv:r.cashFlowNpv,terminal:r.terminal,service:r.service,iri:r.iri,potentialRevenue:r.potentialRevenue,cash:r.cash,budget:r.budget,planned,observedAdjustment:rec.adjustment,
   annual:r.annual.map(y=>({year:y.year,cashFlowNpv:y.cashFlowNpv,npv:y.npv,cash:y.cash,budget:y.budget,service:y.service,iri:y.iri,transitions:y.ledger.transition,training:y.ledger.trainingCost,salvage:y.ledger.salvage,warehouses:y.warehouses.map(w=>({id:w.id,staff:w.staff,devices:w.devices.map(d=>({id:d.id,age:d.age,reference:env.equipment.get(d.id)?.referenceId??d.id}))}))}))};
 }
 export function payback(annual){
