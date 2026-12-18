@@ -4,7 +4,7 @@ import {referenceEquipment,physicsKey,clamp} from '../v33/catalogue.js';
 import {validatePlan} from '../v33/profile.js';
 import {passage} from '../v33/physics.js';
 import {initializeAssets,applyPlan,renew,terminalValue} from '../v35/transition.js';
-import {active,tagReceipt,passageEffect,misplacementMultiplier,prepareDay,count,adjustStaff,validateLabor} from './operations.js';
+import {active,tagReceipt,passageEffect,misplacementMultiplier,prepareDay,count,adjustStaff,validateLabor,sampleAudit529} from './operations.js';
 import {exceptionMinutes} from './read-model.js';
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:0;
 const draw=(seed,...key)=>random(hashInt([seed,...key].join('|')))();
@@ -24,7 +24,7 @@ export class Enterprise {
   this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,exceptionCounts:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
   this.discounted=0;this.decisionStart=0;this.shockBase=hashInt(seed+'|'+profile.id);
   this.annual=[];this.lastYearLedger=zeroLedger();this.yearNpv=0;this.cashFlowNpv=0;this.yearCashNpv=0;
-  Object.assign(this.metrics,{pickMinutes:0,auditMinutes:0,exceptionMinutes:0,overtimeMinutes:0,externalMinutes:0,unservedLabor:0,hires:0,releases:0,trainingMinutes:0,tagMinutes:0,verificationMinutes:0,correctionMinutes:0,readMinutes:0,deviceElapsedMinutes:0,skippedAudits:0,tagUnits:0,tagCost:0,passageReads:0,paidIdleMinutes:0,regularCapacityMinutes:0,erpBlockedDemand:0,targetedChecks:0,fullRecounts:0,rfidSessions:0,rfidPasses:0,rfidExtraMinutes:0,deferredDiscrepancies:0,correctedAudits:0});this.lastYearMetrics={...this.metrics};initializeAssets(this);for(let i=0;i<this.w.length;i++)applyPlan(this,i,this.plan[i]);
+  Object.assign(this.metrics,{pickMinutes:0,auditMinutes:0,exceptionMinutes:0,overtimeMinutes:0,externalMinutes:0,unservedLabor:0,hires:0,releases:0,trainingMinutes:0,tagMinutes:0,verificationMinutes:0,correctionMinutes:0,readMinutes:0,deviceElapsedMinutes:0,skippedAudits:0,tagUnits:0,tagCost:0,passageReads:0,paidIdleMinutes:0,regularCapacityMinutes:0,erpBlockedDemand:0,targetedChecks:0,fullRecounts:0,rfidSessions:0,rfidPasses:0,rfidExtraMinutes:0,deferredDiscrepancies:0,correctedAudits:0});if(scenario.readPolicy?.verification529)Object.assign(this.metrics,{validationRepeats:0,validationMinutes:0,unverifiedPosts:0,inaccuratePosts:0,postAbsoluteError:0,worsenedPosts:0});if(scenario.sampleAuditRate!==undefined){if(!Number.isFinite(scenario.sampleAuditRate)||scenario.sampleAuditRate<0||scenario.sampleAuditRate>1)throw Error('Invalid sample audit rate');Object.assign(this.metrics,{sampleScheduled:0,sampleCompleted:0,sampleSkipped:0,sampleMinutes:0});}this.lastYearMetrics={...this.metrics};initializeAssets(this);for(let i=0;i<this.w.length;i++)applyPlan(this,i,this.plan[i]);
  }
  logCost(w,k,v){this.ledger[k]+=v;this.period[k]+=v;this.byWarehouse[w][k]+=v;this.periodBy[w][k]+=v;}
  getTech(id){return this.equipment.get(id);}
@@ -137,6 +137,7 @@ export class Enterprise {
   }
   // Strategy selects workload; equipment provides task physics.
    for(const w of this.w)for(const a of active(this,w))count(this,w,a);
+   if(s.sampleAuditRate)for(const w of this.w)sampleAudit529(this,w);
    for(const w of this.w)for(const p of w.products){
    m.iri+=Math.abs(p.record-p.stock);m.skuDays++;
    this.logCost(w.id,'holding',p.stock*p.cost*this.profile.holdingRateDaily);

@@ -11,7 +11,12 @@ export const POLICIES={
  R4:{adaptive:true,recount:'common'},
  R5:{adaptive:true,recount:'common',triage:true},
  R6:{adaptive:true,recount:'common',triage:true,conservative:true},
- R7:{adaptive:true,recount:'common',observableReconciliation:true,conservative:true}
+ R7:{adaptive:true,recount:'common',observableReconciliation:true,conservative:true},
+ P0:{legacyReads:true,verification529:'P0'},
+ P1:{legacyReads:true,verification529:'P1'},
+ P2:{legacyReads:true,verification529:'P2'},
+ P3:{legacyReads:true,verification529:'P3'},
+ P4:{legacyReads:true,recount:'common'}
 };
 export function binomial(n,q,draw){
  n=Math.max(0,Math.floor(n));q=clamp(q,0,1);if(n===0||q===0)return 0;if(q===1)return n;
