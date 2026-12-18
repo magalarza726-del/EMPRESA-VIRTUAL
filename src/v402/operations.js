@@ -1,3 +1,4 @@
+import {staffingYear,canRecruit,recordStaffChange} from './staffing.js';
 import {clamp,tagKind,isFixed,physicsKey} from '../v33/catalogue.js';
 import {compatible,selectedProducts,eventEffect,locationEffect,passage,unitsPerRead} from '../v33/physics.js';
 import {tagRequirements,renew} from '../v35/transition.js';
@@ -129,6 +130,7 @@ export function count(env,w,a){
 
 export function adjustStaff(env,w){
  // A common, predeclared management policy; no technology ID or future observations.
+ const hiring=staffingYear(env);
  if(env.workforce!=='adaptive-common'||env.day===0||!w.last.periodDays)return;
  const lp=env.profile.laborPolicy;
  const l=w.last,period=l.periodDays,target=lp.targetUtilization;
@@ -138,7 +140,8 @@ export function adjustStaff(env,w){
  if(!change)return;
  const wage=env.profile.laborCost*(env.scenario.laborMultiplier??1),cost=wage*(change>0?lp.hireHours:lp.releaseHours);
  if(cost>env.cash)return;
- w.staff+=change;env.cash-=cost;env.logCost(w.id,'hrCost',cost);
+ if(change>0&&!canRecruit(hiring))return;
+ w.staff+=change;recordStaffChange(hiring,change);env.cash-=cost;env.logCost(w.id,'hrCost',cost);
  if(change>0){env.metrics.hires++;w.trainingRemaining+=lp.shiftMinutes;}else env.metrics.releases++;
  const pv=cost/Math.pow(1+env.profile.discountRate,env.day/365);
  env.discounted-=pv;env.yearNpv-=pv;env.cashFlowNpv-=pv;env.yearCashNpv-=pv;

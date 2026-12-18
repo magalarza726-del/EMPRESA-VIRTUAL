@@ -1,3 +1,4 @@
+import {verifyStaffing} from '../v402/staffing.js';
 // V5.21 experimental open-loop annual investment policies on a single continuous state.
 import {Enterprise} from '../v402/enterprise.js';
 import {applyPlan} from '../v35/transition.js';
@@ -101,9 +102,10 @@ export function runSchedule(c,library,schedule,{years,seed,scenario=SC[0],workfo
   while(env.day<end)env.advance(end);
  }
  const r=env.result();auditEpisode(r,p,days);
+ const staffing=verifyStaffing(env);
  near(sum(r.annual.map(y=>y.npv)),r.npv,'temporal NPV',.001);
  near(sum(r.annual.map(y=>y.cashFlowNpv)),r.cashFlowNpv,'temporal cash-flow NPV',.001);
- return {...(diagnostics?{ledger:r.ledger,metrics:r.metrics,profit:r.profit,cashResidual:r.cashResidual,conservation:r.conservation}:{}),decisionNpv:r.decisionNpv,cashFlowNpv:r.cashFlowNpv,terminal:r.terminal,service:r.service,iri:r.iri,potentialRevenue:r.potentialRevenue,cash:r.cash,budget:r.budget,planned,observedAdjustment:rec.adjustment,
+ return {...(staffing?{staffing}:{}),...(diagnostics?{ledger:r.ledger,metrics:r.metrics,profit:r.profit,cashResidual:r.cashResidual,conservation:r.conservation}:{}),decisionNpv:r.decisionNpv,cashFlowNpv:r.cashFlowNpv,terminal:r.terminal,service:r.service,iri:r.iri,potentialRevenue:r.potentialRevenue,cash:r.cash,budget:r.budget,planned,observedAdjustment:rec.adjustment,
   annual:r.annual.map(y=>({year:y.year,cashFlowNpv:y.cashFlowNpv,npv:y.npv,cash:y.cash,budget:y.budget,service:y.service,iri:y.iri,transitions:y.ledger.transition,training:y.ledger.trainingCost,salvage:y.ledger.salvage,warehouses:y.warehouses.map(w=>({id:w.id,staff:w.staff,devices:w.devices.map(d=>({id:d.id,age:d.age,reference:env.equipment.get(d.id)?.referenceId??d.id}))}))}))};
 }
 export function payback(annual){
