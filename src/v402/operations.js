@@ -1,9 +1,10 @@
 import {staffingYear,canRecruit,recordStaffChange} from './staffing.js';
-import {clamp,tagKind,isFixed,physicsKey} from '../v33/catalogue.js';
+import {clamp,tagKind,isTag,isFixed,physicsKey} from '../v33/catalogue.js';
 import {compatible,selectedProducts,eventEffect,locationEffect,passage,unitsPerRead} from '../v33/physics.js';
 import {tagRequirements,renew} from '../v35/transition.js';
 import {task,extraTask,beginScan,nextScan,observation,shouldRepeat,initialObservation,verification,observableRead,reconciliationDecision,physicalVerificationMinutes} from './read-model.js';
 import {decideVerification,visibleQuality} from './verification529.js';
+import {reconcile530} from './verification530.js';
 export function active(env,w){return w.devices.filter(d=>d.activeFrom<=env.day&&d.workingToday!==false);}
 export function covered(env,w,t,p){
  if(!isFixed(t))return env.shock(w.id,p.skuIndex,'mobileCoverage:'+t.family+'|'+t.platform)<clamp(t.coverage*(env.scenario.coverageMultiplier??1),0,1);
@@ -62,6 +63,10 @@ export function prepareDay(env,w){
    estimated+=tsk.operatorMinutes+(vp==='P0'?0:vp==='P1'?discrepancy*tsk.operatorMinutes:discrepancy*p.record*t.verifySeconds/60);
   }
  }
+ // New policy prioritizes scheduled random sample within the existing paid reserve.
+ if(s.readPolicy?.verification530&&s.sampleAuditRate&&d%(s.sampleAuditInterval??30)===(s.sampleAuditInterval??30)-1){
+  for(const [i,p] of w.products.entries())if(env.shock(w.id,i,'sample529-selection')<s.sampleAuditRate)estimated+=physicalVerificationMinutes(p.record)+2;
+ }
  w.plannedAuditReserve=Math.min(w.regular,w.staff*lp.shiftMinutes*w.reserve,estimated);
 }
 export function count(env,w,a){
@@ -69,6 +74,7 @@ export function count(env,w,a){
  let first=true,elapsed=0;
  for(const {p,i} of selectedProducts(w,a.strategy,d,a)){
   if(!compatible(t,p,w)||!covered(env,w,t,p)){m.skippedAudits++;continue;}
+  if(s.readPolicy?.verification530&&p.sampled530Day===d){m.sampleReplacedReads++;continue;}
   const time=task(t,p,w,{training:w.trainingLevel,first,policy:s.readPolicy??{}}),limit=isFixed(t)?1440:Math.max(0,env.profile.laborPolicy.shiftMinutes+w.overtime+ (env.workforce==='contract-flex'?env.profile.laborPolicy.contractMinutes:0));
   if(time.operatorMinutes>w.minutes+1e-8||elapsed+time.elapsedMinutes>limit*(t.fleetSize??1)){m.skippedAudits++;continue;}
   if(!env.consume(w,time.operatorMinutes,'audit'))continue;
@@ -93,8 +99,8 @@ export function count(env,w,a){
    if(t.family==='rfid'){m.rfidSessions++;m.rfidPasses+=observed.passes??1;}
   }
   if(observed.measured===null){m.skippedAudits++;continue;}
-  if(policy.verification529){
-   const id=policy.verification529,first=observed.measured,grain=t.granularity==='unit'?1:2;
+  if(policy.verification529||policy.verification530){
+   const modern=policy.verification530,id=policy.verification529??'Q530',first=observed.measured,grain=t.granularity==='unit'?1:2;
    let second=null;
    if(first!==p.record&&id!=='P0'){
     // Reacquire a complete separate observation; no summing duplicate tag hits.
@@ -108,20 +114,26 @@ export function count(env,w,a){
      second=initialObservation(t,p,w,k=>r('validation:'+k),s.accuracyMultiplier??1,policy).measured;
     }
    }
-   const decision=decideVerification({id,record:p.record,cost:p.cost,grain,quality:visibleQuality(t,p,w),first,second,prior:p.readDeferrals??0});
-   let measured=first;
+   const visible={record:p.record,cost:p.cost,grain,quality:visibleQuality(t,p,w),first,second,prior:p.readDeferrals??0};
+   const previous=modern&&p.reconciliation530?.device===a.id?p.reconciliation530:null;
+   const resolution=modern?reconcile530({...visible,kind:observed.kind,falsePositiveRate:t.falsePositiveRate,tagged:isTag(t),day:d,correctionTotal:p.correctionTotal??0,history:previous}):{decision:decideVerification({...visible,id}),target:first};
+   const decision=resolution.decision;
+   let measured=modern?(resolution.target??first):first;
    m.audits++;w.today.audits++;env.periodOps[w.id].audits++;
    w.knownError+=Math.abs(first-p.record);w.knownSamples++;p.lastAudit=d;
-   if(decision==='defer'){p.readDeferrals=(p.readDeferrals??0)+1;m.deferredDiscrepancies++;continue;}
+   if(decision==='defer'){
+    if(modern&&resolution.evidence)p.reconciliation530={...resolution.evidence,device:a.id};
+    p.readDeferrals=(p.readDeferrals??0)+1;m.deferredDiscrepancies++;continue;
+   }
    if(decision==='verify'){
     const minutes=physicalVerificationMinutes(p.stock);
     if(!env.consume(w,minutes,'audit')){p.readDeferrals=(p.readDeferrals??0)+1;m.skippedAudits++;continue;}
     m.verificationMinutes+=minutes;m.fullRecounts++;
     measured=r('verify')<.995?p.stock:Math.max(0,p.stock+1);
    }
-   if(measured===p.record){p.readDeferrals=0;continue;}
+   if(measured===p.record){p.readDeferrals=0;if(modern)p.reconciliation530=null;continue;}
    if(!env.consume(w,t.correctionMinutes,'audit')){m.skippedAudits++;continue;}
-   p.readDeferrals=0;m.correctionMinutes+=t.correctionMinutes;
+   p.readDeferrals=0;if(modern)p.reconciliation530=null;m.correctionMinutes+=t.correctionMinutes;
    if(decision==='post'){
     // Hidden stock is used solely for evaluation, AFTER the observable decision.
     m.unverifiedPosts++;m.inaccuratePosts+=+(measured!==p.stock);
@@ -201,7 +213,8 @@ export function validateLabor(profile){
 // Optional independent monthly audit sample, not conditional on technology discrepancy.
 export function sampleAudit529(env,w){
  const rate=env.scenario.sampleAuditRate??0;
- if(!rate||env.day%30!==29)return;
+ const interval=env.scenario.sampleAuditInterval??30;
+ if(!rate||env.day%interval!==interval-1)return;
  if(!Number.isFinite(rate)||rate<0||rate>1)throw Error('Invalid sample audit rate');
  const m=env.metrics;
  for(const [i,p] of w.products.entries()){
@@ -211,6 +224,7 @@ export function sampleAudit529(env,w){
   // Fixed two minutes for ledger adjustment, same engineering assumption for all hardware.
   if(w.minutes<minutes+2||!env.consume(w,minutes,'audit')){m.sampleSkipped++;continue;}
   m.sampleCompleted++;m.sampleMinutes+=minutes;m.verificationMinutes+=minutes;m.fullRecounts++;
+  if(env.scenario.readPolicy?.verification530){p.sampled530Day=env.day;p.reconciliation530=null;}
   const observed=env.shock(w.id,i,'sample529-measurement')<.995?p.stock:Math.max(0,p.stock+1);
   m.audits++;w.today.audits++;env.periodOps[w.id].audits++;w.knownSamples++;w.knownError+=Math.abs(observed-p.record);p.lastAudit=env.day;p.readDeferrals=0;
   if(observed===p.record){env.correct(p,0,env.day);continue;}

@@ -24,7 +24,7 @@ export class Enterprise {
   this.metrics={demand:0,sold:0,iri:0,skuDays:0,audits:0,transfers:0,stockoutDays:0,exceptionCounts:0,damaged:0,theft:0,misplaced:0,merma:0,scanErrors:0,transactionErrors:0,returns:0,rejected:0};
   this.discounted=0;this.decisionStart=0;this.shockBase=hashInt(seed+'|'+profile.id);
   this.annual=[];this.lastYearLedger=zeroLedger();this.yearNpv=0;this.cashFlowNpv=0;this.yearCashNpv=0;
-  Object.assign(this.metrics,{pickMinutes:0,auditMinutes:0,exceptionMinutes:0,overtimeMinutes:0,externalMinutes:0,unservedLabor:0,hires:0,releases:0,trainingMinutes:0,tagMinutes:0,verificationMinutes:0,correctionMinutes:0,readMinutes:0,deviceElapsedMinutes:0,skippedAudits:0,tagUnits:0,tagCost:0,passageReads:0,paidIdleMinutes:0,regularCapacityMinutes:0,erpBlockedDemand:0,targetedChecks:0,fullRecounts:0,rfidSessions:0,rfidPasses:0,rfidExtraMinutes:0,deferredDiscrepancies:0,correctedAudits:0});if(scenario.readPolicy?.verification529)Object.assign(this.metrics,{validationRepeats:0,validationMinutes:0,unverifiedPosts:0,inaccuratePosts:0,postAbsoluteError:0,worsenedPosts:0});if(scenario.sampleAuditRate!==undefined){if(!Number.isFinite(scenario.sampleAuditRate)||scenario.sampleAuditRate<0||scenario.sampleAuditRate>1)throw Error('Invalid sample audit rate');Object.assign(this.metrics,{sampleScheduled:0,sampleCompleted:0,sampleSkipped:0,sampleMinutes:0});}this.lastYearMetrics={...this.metrics};initializeAssets(this);for(let i=0;i<this.w.length;i++)applyPlan(this,i,this.plan[i]);
+  Object.assign(this.metrics,{pickMinutes:0,auditMinutes:0,exceptionMinutes:0,overtimeMinutes:0,externalMinutes:0,unservedLabor:0,hires:0,releases:0,trainingMinutes:0,tagMinutes:0,verificationMinutes:0,correctionMinutes:0,readMinutes:0,deviceElapsedMinutes:0,skippedAudits:0,tagUnits:0,tagCost:0,passageReads:0,paidIdleMinutes:0,regularCapacityMinutes:0,erpBlockedDemand:0,targetedChecks:0,fullRecounts:0,rfidSessions:0,rfidPasses:0,rfidExtraMinutes:0,deferredDiscrepancies:0,correctedAudits:0});if(scenario.readPolicy?.verification529||scenario.readPolicy?.verification530)Object.assign(this.metrics,{validationRepeats:0,validationMinutes:0,unverifiedPosts:0,inaccuratePosts:0,postAbsoluteError:0,worsenedPosts:0});if(scenario.sampleAuditRate!==undefined){if(!Number.isFinite(scenario.sampleAuditRate)||scenario.sampleAuditRate<0||scenario.sampleAuditRate>1)throw Error('Invalid sample audit rate');Object.assign(this.metrics,{sampleScheduled:0,sampleCompleted:0,sampleSkipped:0,sampleMinutes:0});}if(scenario.sampleAuditInterval!==undefined&&(!Number.isInteger(scenario.sampleAuditInterval)||scenario.sampleAuditInterval<1||scenario.sampleAuditInterval>365))throw Error('Invalid sample audit interval');if(scenario.readPolicy?.verification530)this.metrics.sampleReplacedReads=0;if(scenario.qualityAudit530)Object.assign(this.metrics,{iriValue:0,stockUnitDays:0,stockValueDays:0,exactSkuDays:0,phantomUnits:0,hiddenUnits:0,falseEmptyDays:0,phantomPositiveDays:0});this.lastYearMetrics={...this.metrics};initializeAssets(this);for(let i=0;i<this.w.length;i++)applyPlan(this,i,this.plan[i]);
  }
  logCost(w,k,v){this.ledger[k]+=v;this.period[k]+=v;this.byWarehouse[w][k]+=v;this.periodBy[w][k]+=v;}
  getTech(id){return this.equipment.get(id);}
@@ -136,10 +136,13 @@ export class Enterprise {
    this.transit.push({from:-1,to:w.id,i,q,due:d+Math.max(1,supplier.lead)+delay,tags:{...p.supplierTags}});
   }
   // Strategy selects workload; equipment provides task physics.
+   if(s.sampleAuditRate&&s.readPolicy?.verification530)for(const w of this.w)sampleAudit529(this,w);
    for(const w of this.w)for(const a of active(this,w))count(this,w,a);
-   if(s.sampleAuditRate)for(const w of this.w)sampleAudit529(this,w);
+   if(s.sampleAuditRate&&!s.readPolicy?.verification530)for(const w of this.w)sampleAudit529(this,w);
    for(const w of this.w)for(const p of w.products){
-   m.iri+=Math.abs(p.record-p.stock);m.skuDays++;
+   const error=p.record-p.stock;m.iri+=Math.abs(error);m.skuDays++;
+   // Evaluator-only diagnostics; never supplied to the online reconciliation rule.
+   if(s.qualityAudit530){m.iriValue+=Math.abs(error)*p.cost;m.stockUnitDays+=p.stock;m.stockValueDays+=p.stock*p.cost;m.exactSkuDays+=+(error===0);m.phantomUnits+=Math.max(0,error);m.hiddenUnits+=Math.max(0,-error);m.falseEmptyDays+=+(p.record===0&&p.stock>0);m.phantomPositiveDays+=+(p.stock===0&&p.record>0);}
    this.logCost(w.id,'holding',p.stock*p.cost*this.profile.holdingRateDaily);
    this.logCost(w.id,'observedHolding',p.record*p.cost*this.profile.holdingRateDaily);
   }

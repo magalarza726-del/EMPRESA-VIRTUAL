@@ -16,7 +16,8 @@ export const POLICIES={
  P1:{legacyReads:true,verification529:'P1'},
  P2:{legacyReads:true,verification529:'P2'},
  P3:{legacyReads:true,verification529:'P3'},
- P4:{legacyReads:true,recount:'common'}
+ P4:{legacyReads:true,recount:'common'},
+ Q530:{legacyReads:true,verification530:true}
 };
 export function binomial(n,q,draw){
  n=Math.max(0,Math.floor(n));q=clamp(q,0,1);if(n===0||q===0)return 0;if(q===1)return n;
