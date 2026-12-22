@@ -1,0 +1,124 @@
+name: Tommy — direct optimization vs learned hybrid
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-hybrid.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-hybrid
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Load immutable Base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models/tommy-base
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+      - name: Retrieve seven completed fixed-workforce reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49704737768/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in $(seq 0 6); do
+            id=$(awk -F '\t' -v n="v59-workforce-$i-fixed" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]]
+            mkdir -p "archive/$i"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > report.zip
+            unzip -q report.zip -d "archive/$i"
+            rm report.zip
+          done
+      - run: python tommy/hybrid.py replay --root archive --models models --out replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-hybrid-replay
+          path: replay.json
+          retention-days: 90
+  fresh:
+    needs: replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Load immutable Base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models/tommy-base
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-hybrid.mjs forecast ${{ matrix.index }} forecast.json
+      - run: python tommy/hybrid.py lock --forecast forecast.json --models models --out lock.json
+      - run: node scripts/tommy-hybrid.mjs evaluate ${{ matrix.index }} actual.json lock.json
+      - run: python tommy/hybrid.py evaluate --lock lock.json --actual actual.json --out result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-hybrid-fresh-${{ matrix.index }}
+          path: |
+            forecast.json
+            lock.json
+            actual.json
+            result.json
+          retention-days: 90
+          if-no-files-found: error
+  aggregate:
+    needs: fresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Download exact complete cohort
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in $(seq 0 11); do
+            id=$(awk -F '\t' -v n="tommy-hybrid-fresh-$i" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]]
+            mkdir -p "reports/$i"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > report.zip
+            unzip -q report.zip -d "reports/$i"
+            rm report.zip
+          done
+      - run: python tommy/hybrid.py aggregate --root reports --out hybrid-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-hybrid-final
+          path: hybrid-report.json
+          retention-days: 90

@@ -1,0 +1,187 @@
+name: V3 scientific tournament - dynamic three warehouse policies
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v3-tournament.yml'
+      - 'src/v3/**'
+      - 'scripts/v3-*'
+      - 'tests/v3.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: irl-v3-science-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    name: Regression and progressive operational pilots
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check && npm test
+      - name: Acquire and verify actual historical sales data
+        run: |
+          python3 scripts/v3-calibrate.py --source m5 --download --out v3-calibration.json
+          test -s v3-calibration.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-calibration-m5
+          path: v3-calibration.json
+          retention-days: 30
+      - name: 10, 100 and 1000 company staged pilots
+        run: |
+          for n in 10 100 1000; do
+            node scripts/v3-tournament.mjs --mode pilot --companies "$n" --days 90 --sku 4 --calibration v3-calibration.json --out v3-pilots
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-pilot-results
+          path: v3-pilots/
+          if-no-files-found: warn
+          retention-days: 30
+  train:
+    name: Train and validate ${{ matrix.method }} (6000 / 2000 firms)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-calibration-m5
+      - run: node scripts/v3-tournament.mjs --mode train --method "${{ matrix.method }}" --companies 10000 --days 365 --sku 8 --calibration v3-calibration.json --out models
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-model-${{ matrix.method }}
+          path: models/
+          retention-days: 30
+  freeze:
+    name: Freeze all policies and choose on validation only
+    needs: train
+    runs-on: ubuntu-latest
+    outputs:
+      champion: ${{ steps.winner.outputs.champion }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-calibration-m5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v3-model-*
+          merge-multiple: true
+          path: models
+      - id: winner
+        run: |
+          node scripts/v3-tournament.mjs --mode freeze --companies 10000 --days 365 --sku 8 --calibration v3-calibration.json --input models --out frozen
+          node --input-type=module -e 'import fs from "node:fs";const d=JSON.parse(fs.readFileSync("frozen/frozen-bundle.json"));fs.appendFileSync(process.env.GITHUB_OUTPUT,"champion="+d.champion+"\n");'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-frozen-bundle
+          path: |
+            frozen/
+            models/
+          retention-days: 30
+  reference:
+    name: Reference holdout ${{ matrix.method }} / shard ${{ matrix.shard }}
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        method: [none, conventional, static, evolution, bayes, bandit, qlearning, belief]
+        shard: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-calibration-m5
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-model-${{ matrix.method }}
+          path: model
+      - run: node scripts/v3-tournament.mjs --mode test --method "${{ matrix.method }}" --model "model/model-${{ matrix.method }}.json" --companies 10000 --days 365 --sku 8 --calibration v3-calibration.json --scenario reference --shard "${{ matrix.shard }}" --shards 4 --repeats 2 --out results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-reference-${{ matrix.method }}-${{ matrix.shard }}
+          path: results/
+          retention-days: 30
+  stress:
+    name: Frozen champion stress ${{ matrix.scenario }} / shard ${{ matrix.shard }}
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        scenario: [adverse, high_iri, labor_cost, low_error, coverage, equipment_cost]
+        shard: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-calibration-m5
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-model-${{ needs.freeze.outputs.champion }}
+          path: model
+      - run: node scripts/v3-tournament.mjs --mode test --method "${{ needs.freeze.outputs.champion }}" --model "model/model-${{ needs.freeze.outputs.champion }}.json" --companies 10000 --days 365 --sku 8 --calibration v3-calibration.json --scenario "${{ matrix.scenario }}" --shard "${{ matrix.shard }}" --shards 4 --repeats 2 --out results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-stress-${{ matrix.scenario }}-${{ matrix.shard }}
+          path: results/
+          retention-days: 30
+  report:
+    name: Coverage audit and clustered scientific report
+    needs: [reference, stress]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v3-reference-*
+          merge-multiple: true
+          path: results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v3-stress-*
+          merge-multiple: true
+          path: results
+      - run: node scripts/v3-tournament.mjs --mode merge --companies 10000 --days 365 --sku 8 --groups 14 --repeats 2 --input results --out report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-scientific-report
+          path: |
+            report/
+            results/
+          retention-days: 30

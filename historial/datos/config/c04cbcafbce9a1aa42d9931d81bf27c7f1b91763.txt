@@ -1,0 +1,309 @@
+name: Tommy V5.25 MEGA 1000 calibrated algorithm championship
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-mega525.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-mega525-1000
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve immutable observed M5 profile bank
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p m5
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17068706264/zip" > m5.zip
+          unzip -q m5.zip -d m5
+          echo "61241882d087a490169b387808ea7b2287b6de9580a58a69f9f097b0ef3861c4  m5/profiles.json" | sha256sum -c
+      - name: Retrieve immutable historical models for supported domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p historical/models/tommy-base historical/robust historical/v515
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d historical/models/tommy-base
+          (cd historical/models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d historical/robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16964919868/zip" > v515.zip
+          unzip -q v515.zip -d historical/v515
+      - name: Verify mathematical invariants and previous failing case
+        run: |
+          python -m compileall -q tommy
+          node --test tests/v402.test.mjs tests/v403.test.mjs tests/tommy-scientific.test.mjs tests/tommy-v524.test.mjs tests/tommy-mega525.test.mjs
+          python tommy/test_calibrated.py
+          python tommy/test_calibrated_hybrid.py
+          python tommy/test_network524.py
+          mkdir -p preflight
+          node scripts/tommy-v524-network.mjs test 13 preflight/recovered-v524-case13.json
+      - name: End-to-end bounded freeze, historical and variable-domain comparisons
+        run: |
+          set -euo pipefail
+          for split in train validation; do
+            for i in 0 1; do
+              mkdir -p "pilot/$split/$i"
+              node scripts/tommy-mega525.mjs forecast "$split" "$i" m5/profiles.json "pilot/$split/$i/report.json"
+            done
+          done
+          python tommy/mega525.py fit --train pilot/train --validation pilot/validation --out pilot/frozen --pilot
+          for i in 0 5; do
+            d="preflight/test-$i";mkdir -p "$d"
+            node scripts/tommy-mega525.mjs forecast test "$i" m5/profiles.json "$d/forecast.json"
+            python tommy/mega525.py lock --forecast "$d/forecast.json" --frozen pilot/frozen --historical historical --out "$d/lock.json" --pilot
+            node scripts/tommy-mega525.mjs evaluation test "$i" m5/profiles.json "$d/evaluation.json" "$d/lock.json"
+            python tommy/mega525.py assess --forecast "$d/forecast.json" --lock "$d/lock.json" --evaluation "$d/evaluation.json" --out "$d/result.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mega525-preflight
+          path: preflight/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  train_packs:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        pack: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve immutable observed M5 profile bank
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p m5
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17068706264/zip" > m5.zip
+          unzip -q m5.zip -d m5
+          echo "61241882d087a490169b387808ea7b2287b6de9580a58a69f9f097b0ef3861c4  m5/profiles.json" | sha256sum -c
+      - name: Restore exact same-run partial pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mega525-restore.sh "mega525-train-${{ matrix.pack }}" pack
+      - run: bash scripts/mega525-pack.sh train ${{ matrix.pack }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mega525-train-${{ matrix.pack }}
+          path: pack/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  validation_packs:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        pack: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve immutable observed M5 profile bank
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p m5
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17068706264/zip" > m5.zip
+          unzip -q m5.zip -d m5
+          echo "61241882d087a490169b387808ea7b2287b6de9580a58a69f9f097b0ef3861c4  m5/profiles.json" | sha256sum -c
+      - name: Restore exact same-run partial pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mega525-restore.sh "mega525-validation-${{ matrix.pack }}" pack
+      - run: bash scripts/mega525-pack.sh validation ${{ matrix.pack }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mega525-validation-${{ matrix.pack }}
+          path: pack/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  freeze:
+    needs: [train_packs,validation_packs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve and verify 800 exact cohort reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 119); do get "mega525-train-$i" data/train; done
+          for i in $(seq 0 39); do get "mega525-validation-$i" data/validation; done
+      - run: python tommy/mega525.py fit --train data/train --validation data/validation --out frozen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mega525-frozen
+          path: frozen/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  test_packs:
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        pack: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve immutable observed M5 profile bank
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p m5
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17068706264/zip" > m5.zip
+          unzip -q m5.zip -d m5
+          echo "61241882d087a490169b387808ea7b2287b6de9580a58a69f9f097b0ef3861c4  m5/profiles.json" | sha256sum -c
+      - name: Retrieve immutable historical models for supported domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p historical/models/tommy-base historical/robust historical/v515
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d historical/models/tommy-base
+          (cd historical/models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d historical/robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16964919868/zip" > v515.zip
+          unzip -q v515.zip -d historical/v515
+      - name: Retrieve pre-test frozen models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          get mega525-frozen frozen
+      - name: Restore exact same-run partial pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mega525-restore.sh "mega525-test-${{ matrix.pack }}" pack
+      - run: bash scripts/mega525-pack.sh test ${{ matrix.pack }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mega525-test-${{ matrix.pack }}
+          path: pack/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  consolidate:
+    needs: [freeze,test_packs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Retrieve all 200 independently evaluated firms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 39); do get "mega525-test-$i" data/test; done
+      - run: python tommy/mega525.py summarize --root data/test --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mega525-final
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true

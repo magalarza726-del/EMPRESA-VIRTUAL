@@ -1,0 +1,83 @@
+name: Tommy V5.28 recruitment limits - 1000 paired companies
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-labor528.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-labor528-1000
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/tommy-labor528.test.mjs tests/tommy-rfid526.test.mjs tests/tommy-v524.test.mjs
+      - name: Pilot small and large company
+        run: |
+          LABOR528_PILOT=1 node scripts/tommy-labor528.mjs 0 1 pilot
+          LABOR528_PILOT=1 node scripts/tommy-labor528.mjs 6 1 pilot
+          python3 tommy/labor528_summary.py --pilot --root pilot --out pilot-summary
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v528-pilot
+          path: |
+            pilot
+            pilot-summary
+          if-no-files-found: error
+          retention-days: 90
+  experiments:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        pack: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-labor528.mjs "$(( ${{ matrix.pack }} * 10 ))" 10 results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v528-pack-${{ matrix.pack }}
+          path: results
+          if-no-files-found: error
+          retention-days: 90
+  consolidate:
+    needs: experiments
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download complete firm packs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in $(seq 0 99); do
+            id=$(awk -F '	' -v n="v528-pack-$i" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate pack $i"; exit 1; }
+            mkdir -p "data/$i"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "data/$i"
+            rm temp.zip
+          done
+      - run: python3 tommy/labor528_summary.py --root data --out report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v528-labor-1000-report
+          path: report
+          if-no-files-found: error
+          retention-days: 90

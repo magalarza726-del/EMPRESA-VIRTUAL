@@ -1,0 +1,35 @@
+name: V3.3 parametric simulator audit
+on:
+  push:
+    branches: [development/v3.3-parametric, main]
+    paths:
+      - 'src/v33/**'
+      - 'tests/v33.test.mjs'
+      - 'scripts/v33-audit.mjs'
+      - 'data/v33-evidence.json'
+      - '.github/workflows/v33-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate all module syntax and evidence JSON
+        run: |
+          for f in src/v33/*.js scripts/v33-audit.mjs; do node --check "$f"; done
+          node -e 'const e=require("./data/v33-evidence.json");if(e.sources.length<20||e.evidenceGaps.length===0)throw Error("Missing provenance");console.log("SOURCES",e.sources.length)'
+      - name: V3.3 regression and physical unit tests
+        run: node --test tests/v33.test.mjs
+      - name: Paired diagnostic pilot, 23 configurations and controlled comparison
+        run: node scripts/v33-audit.mjs v33-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v33-audit
+          path: v33-audit/
+          if-no-files-found: error

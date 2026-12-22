@@ -1,5 +1,8 @@
 # EMPRESA-VIRTUAL V3.2: laboratorio empresarial de diez años
 
+- [Historial científico V1.0–V5.30 (GitHub Pages)](https://magalarza726-del.github.io/EMPRESA-VIRTUAL/historial/)
+- [Cierre científico y conclusiones](docs/CIERRE-CIENTIFICO.md)
+
 - [Nuevo laboratorio V3.2](https://magalarza726-del.github.io/EMPRESA-VIRTUAL/v32.html)
 - [Metodología, hipótesis y reportes](docs/V32.md)
 - [V3.1 conservada](https://github.com/magalarza726-del/EMPRESA-VIRTUAL/tree/archive/v3.1-audit)

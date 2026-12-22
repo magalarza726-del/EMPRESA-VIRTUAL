@@ -1,0 +1,292 @@
+name: Tommy V5.15 reviewer validation
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-v515.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-reviewer-v515
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - run: |
+          node --test tests/tommy-reviewer.test.mjs tests/tommy-robust.test.mjs tests/tommy-scientific.test.mjs
+          python tommy/test_reviewer.py
+          python tommy/test_robust.py
+          python tommy/test_calibration.py
+          python -m compileall -q tommy
+          mkdir -p pilot/train/0 pilot/train/1 pilot/validation/0
+          node scripts/tommy-reviewer.mjs pilot train 0 pilot/train/0/report.json
+          node scripts/tommy-reviewer.mjs pilot train 1 pilot/train/1/report.json
+          node scripts/tommy-reviewer.mjs pilot validation 0 pilot/validation/0/report.json
+          python tommy/reviewer.py fit --train pilot/train --validation pilot/validation --out pilot-frozen --pilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-pilot
+          path: pilot-frozen/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  train_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-reviewer.mjs dataset train ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-train-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  validation_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-reviewer.mjs dataset validation ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-validation-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  test_cases:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-reviewer.mjs dataset test ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-test-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  domain:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        index: [0,1,2,3,4,5,6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-reviewer.mjs domain validation ${{ matrix.index }} report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-domain-${{ matrix.index }}
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  freeze:
+    needs: [train_cases,validation_cases]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Download only train and validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 27); do get "v515-train-$i" "data/train/$i"; done
+          for i in $(seq 0 13); do get "v515-validation-$i" "data/validation/$i"; done
+      - run: python tommy/reviewer.py fit --train data/train --validation data/validation --train-count 28 --val-count 14 --out frozen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-frozen
+          path: frozen/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  confirm_development:
+    needs: [freeze,test_cases]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Download frozen models and complete development test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 13); do get "v515-test-$i" "data/test/$i"; done
+          get v515-frozen frozen
+          mkdir -p models/tommy-base
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > official-base.zip
+          unzip -q official-base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+      - run: python tommy/reviewer.py confirm --test data/test --models models --frozen frozen --count 14 --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-development-evaluation
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  domain_report:
+    needs: domain
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Download all topology cells
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          for i in $(seq 0 6); do get "v515-domain-$i" "data/domain/$i"; done
+      - run: python tommy/reviewer_domain.py --root data/domain --out domain.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v515-domain-summary
+          path: domain.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  reproducibility:
+    needs: [confirm_development,domain_report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Collect source, raw reports, frozen models and summaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          get() {
+            local name="$1" dest="$2" id
+            id=$(awk -F '\t' -v n="$name" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $name"; exit 1; }
+            mkdir -p "$dest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > temp.zip
+            unzip -q temp.zip -d "$dest"
+            rm temp.zip
+          }
+          mkdir -p package
+          git archive --format=zip -o package/source.zip "$GITHUB_SHA"
+          for split in train validation test; do
+            n=13; if [[ "$split" == train ]]; then n=27; fi
+            for i in $(seq 0 "$n"); do get "v515-$split-$i" "package/data/$split/$i"; done
+          done
+          for i in $(seq 0 6); do get "v515-domain-$i" "package/data/domain/$i"; done
+          get v515-frozen package/frozen
+          get v515-development-evaluation package/evaluation
+          get v515-domain-summary package/domain
+          mkdir -p package/reference
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > package/reference/official-base.zip
+          cp data/v515-evidence-register.json package/reference/
+      - run: |
+          python tommy/reproduce.py create --root package --commit "$GITHUB_SHA"
+          python tommy/reproduce.py verify --root package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-v515-reproducibility
+          path: package/
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true

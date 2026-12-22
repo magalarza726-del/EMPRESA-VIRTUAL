@@ -1,0 +1,306 @@
+name: V4.1 individual versus ensemble tournament
+on:
+  push:
+    branches: [development/v4.1-ensemble]
+    paths:
+      - 'v41/**'
+      - 'scripts/v41-*.mjs'
+      - '.github/workflows/v41-tournament.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v41-tournament-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Corrected simulator regression and dataset smoke
+        run: |
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs tests/v402.test.mjs tests/v403.test.mjs
+          node scripts/v403-generate.mjs --seed 41026 --companies-per-split 1 --start-index 5 --splits train --days 30 --repeats 2 --modes random --workforces fixed --out v41-data-smoke
+          node scripts/v34-validate.mjs v41-data-smoke
+      - name: Committee and V5 interface smoke with actual base models
+        run: |
+          pip install -r v4/requirements.txt
+          python -m compileall -q v41
+          python v403/test_selector.py
+          python v41/test_runtime.py
+          node scripts/v41-example.mjs v41-example.json
+          python v41/smoke.py --base base-models --raw v41-example.json --out v41-api-smoke.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v41-preflight
+          path: |
+            v41-data-smoke/
+            v41-example.json
+            v41-api-smoke.json
+          if-no-files-found: error
+  dataset:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include:
+          - split: train
+            slot: 0
+          - split: train
+            slot: 1
+          - split: train
+            slot: 2
+          - split: train
+            slot: 3
+          - split: train
+            slot: 4
+          - split: train
+            slot: 5
+          - split: train
+            slot: 6
+          - split: train
+            slot: 7
+          - split: train
+            slot: 8
+          - split: train
+            slot: 9
+          - split: train
+            slot: 10
+          - split: train
+            slot: 11
+          - split: train
+            slot: 12
+          - split: train
+            slot: 13
+          - split: validation
+            slot: 0
+          - split: validation
+            slot: 1
+          - split: validation
+            slot: 2
+          - split: validation
+            slot: 3
+          - split: validation
+            slot: 4
+          - split: validation
+            slot: 5
+          - split: validation
+            slot: 6
+          - split: validation
+            slot: 7
+          - split: validation
+            slot: 8
+          - split: validation
+            slot: 9
+          - split: validation
+            slot: 10
+          - split: validation
+            slot: 11
+          - split: validation
+            slot: 12
+          - split: validation
+            slot: 13
+          - split: test
+            slot: 0
+          - split: test
+            slot: 1
+          - split: test
+            slot: 2
+          - split: test
+            slot: 3
+          - split: test
+            slot: 4
+          - split: test
+            slot: 5
+          - split: test
+            slot: 6
+          - split: test
+            slot: 7
+          - split: test
+            slot: 8
+          - split: test
+            slot: 9
+          - split: test
+            slot: 10
+          - split: test
+            slot: 11
+          - split: test
+            slot: 12
+          - split: test
+            slot: 13
+          - split: test
+            slot: 14
+          - split: test
+            slot: 15
+          - split: test
+            slot: 16
+          - split: test
+            slot: 17
+          - split: test
+            slot: 18
+          - split: test
+            slot: 19
+          - split: test
+            slot: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: New paired ten-year companies (not used for V4.0.3)
+        env:
+          SPLIT: ${{ matrix.split }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          arms=(fixed adaptive-common contract-flex)
+          offset=0
+          if [ "$SPLIT" = "validation" ]; then offset=1; fi
+          if [ "$SPLIT" = "test" ]; then offset=2; fi
+          arm="${arms[$(( (SLOT + offset) % 3 ))]}"
+          node scripts/v403-generate.mjs --seed 41026 --companies-per-split 2 --start-index "$(( SLOT * 2 ))" --splits "$SPLIT" --days 3650 --repeats 2 --modes fixed,random,evidence-informed --workforces "$arm" --out v41-data
+          node scripts/v34-validate.mjs v41-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v403-data-${{ matrix.split }}-${{ matrix.slot }}
+          path: v41-data/
+          if-no-files-found: error
+          retention-days: 30
+  fit:
+    needs: dataset
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-train-*
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-validation-*
+          path: shards
+      - name: Fit committees on meta-fit firms and freeze on separate tuning firms
+        run: python v41/fit.py --root shards --base base-models --out v41-frozen --fit-shards 14 --tune-shards 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v41-frozen-ensembles
+          path: v41-frozen/
+          if-no-files-found: error
+          retention-days: 30
+  test:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-frozen-ensembles
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v403-data-test-*
+          path: shards
+      - name: Evaluate frozen candidates on reserved companies
+        run: python v41/test_eval.py --root shards --base base-models --ensemble frozen/ensemble.json --out v41-results --test-shards 21
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v41-independent-results
+          path: v41-results/
+          if-no-files-found: error
+          retention-days: 30
+  v5-package:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r v4/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: v403-frozen-models
+          path: base-models
+          repository: ${{ github.repository }}
+          run-id: '48590689888'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-frozen-ensembles
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: v41-independent-results
+          path: results
+      - name: Assemble portable V5 integration package and verify actual frozen selector
+        run: |
+          mkdir -p v5-integration/models v5-integration/reports v5-integration/examples v5-integration/v4
+          cp -R src scripts v403 v41 v5-integration/
+          cp package.json v5-integration/
+          cp v4/requirements.txt v5-integration/v4/
+          cp docs/V41.md v5-integration/README.md
+          cp -R base-models v5-integration/models/base
+          cp frozen/ensemble.json v5-integration/models/
+          cp results/*.json results/*.csv v5-integration/reports/
+          node scripts/v41-example.mjs v5-integration/examples/company.json
+          cd v5-integration
+          python v41/smoke.py --base models/base --ensemble models/ensemble.json --raw examples/company.json --out reports/api-smoke.json
+          find . -type d -name __pycache__ -prune -exec rm -rf {} +
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS --quiet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v5-integration-package
+          path: v5-integration/
+          if-no-files-found: error
+          retention-days: 90

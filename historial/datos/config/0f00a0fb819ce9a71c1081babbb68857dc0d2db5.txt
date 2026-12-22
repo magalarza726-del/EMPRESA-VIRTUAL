@@ -1,0 +1,387 @@
+name: Tommy V4.3 MEGA — 1K / 3K / 10K
+on:
+  push:
+    branches: [development/tommy-v5]
+    paths:
+      - '.github/workflows/tommy-mega.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-mega-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '2'
+  OMP_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Existing corrected-engine regression tests
+        run: |
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs tests/v402.test.mjs tests/v403.test.mjs
+          python -m pip install -r v4/requirements.txt
+          python -m compileall -q tommy
+          python v403/test_selector.py
+          python v41/test_runtime.py
+          python v42/test_policy.py
+      - name: New seed pilot — isolated train and validation
+        run: |
+          for split in train validation; do
+            node scripts/v43-generate.mjs --seed 43026 --companies-per-split 2 --start-index 0 --splits "$split" --days 30 --repeats 2 --modes fixed,random,evidence-informed --workforces fixed --out "raw/v403-data-$split-0"
+            node scripts/v34-validate.mjs "raw/v403-data-$split-0"
+            python tommy/pack.py --root raw --split "$split" --out "smoke-$split" --days 30
+          done
+          node scripts/v41-example.mjs example.json
+          python tommy/test_tommy.py --train smoke-train --validation smoke-validation --example example.json
+      - name: Package Tommy V5 application independently of model releases
+        run: |
+          mkdir -p app/examples app/v4
+          cp -R src scripts v403 v41 v42 tommy app/
+          cp package.json app/
+          cp v4/requirements.txt app/v4/
+          cp docs/TOMMY.md app/README.md
+          cp example.json app/examples/company.json
+          find app -type d -name __pycache__ -prune -exec rm -rf {} +
+          cd app
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS --quiet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tommy-v5-app
+          path: app/
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true
+  wave_00:
+    needs: verify
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '00'
+      parallel: 8
+  wave_01:
+    needs: wave_00
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '01'
+      parallel: 8
+  wave_02:
+    needs: wave_01
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '02'
+      parallel: 8
+  wave_03:
+    needs: wave_02
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '03'
+      parallel: 8
+  wave_04:
+    needs: wave_03
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '04'
+      parallel: 8
+  wave_05:
+    needs: verify
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '05'
+      parallel: 8
+  wave_06:
+    needs: wave_05
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '06'
+      parallel: 8
+  wave_07:
+    needs: wave_06
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '07'
+      parallel: 8
+  wave_08:
+    needs: wave_07
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '08'
+      parallel: 8
+  wave_09:
+    needs: wave_08
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '09'
+      parallel: 8
+  wave_10:
+    needs: wave_09
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '10'
+      parallel: 8
+  wave_11:
+    needs: wave_10
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '11'
+      parallel: 8
+  wave_12:
+    needs: wave_11
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '12'
+      parallel: 8
+  wave_13:
+    needs: wave_12
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '13'
+      parallel: 8
+  wave_14:
+    needs: wave_13
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '14'
+      parallel: 8
+  wave_15:
+    needs: verify
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '15'
+      parallel: 12
+  wave_16:
+    needs: wave_15
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '16'
+      parallel: 12
+  wave_17:
+    needs: wave_16
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '17'
+      parallel: 12
+  wave_18:
+    needs: wave_17
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '18'
+      parallel: 12
+  wave_19:
+    needs: wave_18
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '19'
+      parallel: 12
+  wave_20:
+    needs: wave_19
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '20'
+      parallel: 12
+  wave_21:
+    needs: wave_20
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '21'
+      parallel: 12
+  wave_22:
+    needs: wave_21
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '22'
+      parallel: 12
+  wave_23:
+    needs: wave_22
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '23'
+      parallel: 12
+  wave_24:
+    needs: wave_23
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '24'
+      parallel: 12
+  wave_25:
+    needs: wave_24
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '25'
+      parallel: 12
+  wave_26:
+    needs: wave_25
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '26'
+      parallel: 12
+  wave_27:
+    needs: wave_26
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '27'
+      parallel: 12
+  wave_28:
+    needs: wave_27
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '28'
+      parallel: 12
+  wave_29:
+    needs: wave_28
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '29'
+      parallel: 12
+  wave_30:
+    needs: wave_29
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '30'
+      parallel: 12
+  wave_31:
+    needs: wave_30
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '31'
+      parallel: 12
+  wave_32:
+    needs: wave_31
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '32'
+      parallel: 12
+  wave_33:
+    needs: wave_32
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '33'
+      parallel: 12
+  wave_34:
+    needs: wave_33
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '34'
+      parallel: 12
+  wave_35:
+    needs: wave_34
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '35'
+      parallel: 12
+  wave_36:
+    needs: wave_35
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '36'
+      parallel: 12
+  wave_37:
+    needs: wave_36
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '37'
+      parallel: 12
+  wave_38:
+    needs: wave_37
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '38'
+      parallel: 12
+  wave_39:
+    needs: wave_38
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '39'
+      parallel: 12
+  wave_40:
+    needs: wave_39
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '40'
+      parallel: 12
+  wave_41:
+    needs: wave_40
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '41'
+      parallel: 12
+  wave_42:
+    needs: wave_41
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '42'
+      parallel: 12
+  wave_43:
+    needs: wave_42
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '43'
+      parallel: 12
+  wave_44:
+    needs: wave_43
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '44'
+      parallel: 12
+  wave_45:
+    needs: wave_44
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '45'
+      parallel: 12
+  wave_46:
+    needs: wave_45
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '46'
+      parallel: 12
+  wave_47:
+    needs: wave_46
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '47'
+      parallel: 12
+  wave_48:
+    needs: wave_47
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '48'
+      parallel: 12
+  wave_49:
+    needs: wave_48
+    uses: ./.github/workflows/tommy-wave.yml
+    with:
+      wave: '49'
+      parallel: 12
+  release_1k:
+    needs: [wave_04]
+    uses: ./.github/workflows/tommy-train.yml
+    with:
+      generation: '1k'
+      wave-pattern: '{00,01,02,03,04}'
+      frozen-pattern: '1k'
+  release_3k:
+    needs: [wave_04, wave_14, release_1k]
+    uses: ./.github/workflows/tommy-train.yml
+    with:
+      generation: '3k'
+      wave-pattern: '{00,01,02,03,04,05,06,07,08,09,10,11,12,13,14}'
+      frozen-pattern: '{1k,3k}'
+  release_10k:
+    needs: [wave_04, wave_14, wave_49, release_3k]
+    uses: ./.github/workflows/tommy-train.yml
+    with:
+      generation: '10k'
+      wave-pattern: '{00,01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49}'
+      frozen-pattern: '{1k,3k,10k}'

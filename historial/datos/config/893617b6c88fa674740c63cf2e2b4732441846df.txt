@@ -1,0 +1,78 @@
+name: V4.0.1 scientific correction tournament
+on:
+  push:
+    branches: [development/v4.0.1-correction]
+    paths:
+      - 'src/v401/**'
+      - 'tests/v401.test.mjs'
+      - 'scripts/v401-*.mjs'
+      - '.github/workflows/v401-correction.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v401-correction-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regression and corrected physics tests
+        run: |
+          for f in src/v401/*.js scripts/v401-*.mjs; do node --check "$f"; done
+          node --test tests/v33.test.mjs tests/v34.test.mjs tests/v35.test.mjs tests/v401.test.mjs
+      - name: Short export integration
+        run: node scripts/v401-run.mjs 5 v401-smoke 1 30 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v401-smoke
+          path: v401-smoke/
+          if-no-files-found: error
+  simulate:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Paired seven-arm simulations over ten years
+        run: node scripts/v401-run.mjs ${{ matrix.slot }} v401-data 2 3650 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v401-data-${{ matrix.slot }}
+          path: v401-data/
+          if-no-files-found: error
+          retention-days: 30
+  report:
+    needs: simulate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v401-data-*
+          path: shards
+      - name: Audit and aggregate paired outcomes
+        run: node scripts/v401-report.mjs shards v401-report 14 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v401-report
+          path: v401-report/
+          if-no-files-found: error

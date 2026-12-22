@@ -61,6 +61,28 @@ try:
         page.wait_for_function("!document.querySelector('#stress').disabled",timeout=240000)
         assert page.locator("#status").inner_text()=="Análisis finalizado.",page.locator("#status").inner_text()
         assert "combined" in page.locator("#results pre").inner_text()
+        # Validate the historical archive using the exact deployed static files.
+        for viewport in ({"width":1280,"height":900},{"width":390,"height":844}):
+            history=browser.new_page(viewport=viewport,accept_downloads=True)
+            history.goto(f"http://127.0.0.1:{server.server_port}/historial/")
+            history.wait_for_selector(".run")
+            assert history.locator(".stat").count()==6
+            assert history.locator(".check").count()==7
+            assert history.locator(".stage").count()==27
+            history.fill("#search","47942684336")
+            assert history.locator(".run").count()==1
+            history.locator(".run button").click()
+            history.wait_for_selector("#detailBody details")
+            history.locator("#detailBody details summary").first.click()
+            history.get_by_role("button",name="Ver aquí").first.click()
+            history.wait_for_function("document.querySelector(\'#detailBody pre\').textContent.includes(\'configuration\')")
+            with history.expect_download() as downloaded:
+                history.get_by_role("button",name="Descargar fuente exacta (.gz)").first.click()
+            assert downloaded.value.failure() is None
+            history.click("#close")
+            assert history.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+            history.close()
+        print("HISTORY_PAGES_BROWSER_OK",flush=True)
         browser.close()
     print("TOMMY_PAGES_BROWSER_OK",json.dumps({"testedGenerations":[x["generation"] for x in available],"testFixtureOnly":fixture is not None}),flush=True)
 finally:

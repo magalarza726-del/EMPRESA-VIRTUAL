@@ -1,0 +1,120 @@
+name: Tests and GitHub Pages
+
+on:
+  push:
+    branches: [main, development/v3.0, development/v3.1-audit, development/v3.2-business]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irl-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Automated scientific smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax validation
+        run: npm run check
+      - name: Model and training tests
+        run: npm test
+      - name: Static asset checks
+        run: |
+          test -s index.html
+          test -s v32.html
+          test -s v33.html
+          test -s v33-worker.js
+          grep -q 'v33-worker.js' v33.html
+          grep -q 'src/v32/ui.js' v32.html
+          test -s assets/style.css
+          test -s src/app.js
+          test -s src/worker.js
+          grep -q 'src/app.js' legacy.html
+          grep -q 'src/v3/ui.js' index.html
+          grep -q 'assets/style.css' legacy.html
+
+
+  batch-evidence:
+    name: Example autonomous 10000-company full batch
+    needs: tests
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule' && !contains(github.event.head_commit.message, '[skip-legacy-batch]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run 10000-firm autonomous tournament
+        run: |
+          node scripts/train.mjs --mode auto --generations 3 --population 6 --scenarios 8 --days 30 --sku 12 --companies 10000 --output auto-lote-10000.json
+      - name: Assert real full-cohort output
+        run: |
+          node --input-type=module -e 'import fs from "node:fs";const data=JSON.parse(fs.readFileSync("auto-lote-10000.json"));const r=data.training;if(r.counts.total!==10000||r.counts.train!==6000||r.counts.validation!==2000||r.counts.test!==2000)process.exit(1);console.log("Winner:",r.selected,"Companies:",r.counts.total,"Test weighted gain:",r.analysis.test.weighted.improvement);'
+      - name: Publish downloadable experiment output
+        uses: actions/upload-artifact@v4
+        with:
+          name: empresa-virtual-lote-10000-ejemplo
+          path: |
+            auto-lote-10000.json
+            auto-lote-10000.csv
+            auto-lote-10000.pdf
+          retention-days: 14
+
+  pages-package:
+    if: github.ref == 'refs/heads/main'
+    name: Package GitHub Pages artifact
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: be9245f03dda1ae82d884c098c85554e77f61e96
+          path: _tommy_checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build additive Tommy browser site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOMMY_SOURCE: _tommy_checkout
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          python -m pip install -r _tommy_checkout/v4/requirements.txt
+          bash tommy-pages/build.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    name: Deploy GitHub Pages
+    needs: pages-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy static research lab
+        id: deployment
+        uses: actions/deploy-pages@v4

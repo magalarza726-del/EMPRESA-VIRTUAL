@@ -1,0 +1,133 @@
+name: Tommy V5.16 Robust Hybrid vs heuristic matched-budget tournament
+on:
+  push:
+    branches: [development/tommy-scientific]
+    paths: ['.github/workflows/tommy-robust-hybrid.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tommy-robust-hybrid-v516
+  cancel-in-progress: false
+env:
+  OMP_NUM_THREADS: '2'
+  OPENBLAS_NUM_THREADS: '2'
+  MKL_NUM_THREADS: '2'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Load immutable Base and Robust V5.9 models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p models/tommy-base robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d robust
+      - name: Replay the exact previous 12 paired forecast/test reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/49712134085/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in $(seq 0 11); do
+            id=$(awk -F '\t' -v n="tommy-hybrid-fresh-$i" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $i"; exit 1; }
+            mkdir -p "archive/$i"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > report.zip
+            unzip -q report.zip -d "archive/$i"
+            rm report.zip
+          done
+      - run: python tommy/robust_hybrid.py replay --root archive --models models --robust robust --out replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v516-robust-hybrid-replay
+          path: replay.json
+          retention-days: 90
+          if-no-files-found: error
+  fresh:
+    needs: replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        index: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Load immutable Base and Robust V5.9 models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p models/tommy-base robust
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16567490405/zip" > base.zip
+          unzip -q base.zip -d models/tommy-base
+          (cd models/tommy-base && sha256sum -c SHA256SUMS --quiet)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16962041956/zip" > robust.zip
+          unzip -q robust.zip -d robust
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tommy-robust-hybrid.mjs forecast ${{ matrix.index }} forecast.json
+      - run: python tommy/robust_hybrid.py lock --forecast forecast.json --models models --robust robust --out lock.json
+      - run: node scripts/tommy-robust-hybrid.mjs evaluate ${{ matrix.index }} actual.json lock.json
+      - run: python tommy/robust_hybrid.py evaluate --lock lock.json --actual actual.json --out result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v516-robust-hybrid-fresh-${{ matrix.index }}
+          path: |
+            forecast.json
+            lock.json
+            actual.json
+            result.json
+          retention-days: 90
+          if-no-files-found: error
+  aggregate:
+    needs: fresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r v4/requirements.txt
+      - name: Collect complete new cohort
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.name,.id] | @tsv' > artifacts.tsv
+          for i in $(seq 0 17); do
+            id=$(awk -F '\t' -v n="v516-robust-hybrid-fresh-$i" '$1==n {print $2}' artifacts.tsv)
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "Missing or duplicate $i"; exit 1; }
+            mkdir -p "reports/$i"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > report.zip
+            unzip -q report.zip -d "reports/$i"
+            rm report.zip
+          done
+      - run: python tommy/robust_hybrid.py aggregate --root reports --out report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v516-robust-hybrid-final
+          path: report.json
+          retention-days: 90
+          if-no-files-found: error

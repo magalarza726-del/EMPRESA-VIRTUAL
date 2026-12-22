@@ -32,4 +32,9 @@ grep -q 'src/app.js' site/legacy.html
 grep -q 'v33-worker.js' site/v33.html
 node --check site/tommy/client.js
 node --check site/tommy/worker.js
+test -s site/historial/index.html
+test -s site/historial/datos/ejecuciones.json
+grep -q './historial/' site/index.html
+grep -q '../historial/' site/tommy/index.html
+node --check site/historial/app.js
 du -sh site
